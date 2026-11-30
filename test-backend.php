@@ -12,6 +12,7 @@ require $services . 'PayrollEngine.php';
 require $services . 'PayrollPeriodPolicy.php';
 require $services . 'PayrollChangePolicy.php';
 require $services . 'ContractSalaryAdjustmentPolicy.php';
+require $services . 'ContractSchema.php';
 require __DIR__ . '/Back-End/controllers/EmployeeController.php';
 
 $passed = 0;
@@ -90,37 +91,22 @@ check('cho tạo kỳ lương tương lai', PayrollPeriodPolicy::validateCreatio
 check('từ chối tháng không hợp lệ', PayrollPeriodPolicy::validateCreationMonth('2026-13', $periodToday), 'month_year phải có định dạng YYYY-MM');
 check('điều chỉnh lương hiệu lực tháng kế tiếp', ContractSalaryAdjustmentPolicy::effectiveMonth($periodToday), '2026-12');
 check('tháng 12 chuyển hiệu lực sang tháng 1 năm sau', ContractSalaryAdjustmentPolicy::effectiveMonth(new DateTimeImmutable('2026-12-22')), '2027-01');
-$salaryInput = ['base_salary' => '20000000', 'insurance_salary' => '18000000', 'allowance' => '2000000', 'dependents_count' => '1', 'reason' => 'Điều chỉnh lương'];
+$salaryInput = ['base_salary' => '20000000', 'insurance_salary' => '18000000', 'allowance_items' => ['meal' => '1000000', 'transport' => '500000', 'phone' => '500000'], 'dependents_count' => '1', 'reason' => 'Điều chỉnh lương'];
+$currentContract = ['base_salary' => 20000000, 'insurance_salary' => 18000000, 'allowance' => 2000000, 'allowance_items' => json_encode(['meal' => 1000000, 'transport' => 500000, 'phone' => 500000]), 'dependents_count' => 1];
+$newAdjustment = ContractSalaryAdjustmentPolicy::validate($salaryInput)[1];
 check('lý do quá ngắn bị từ chối', PayrollChangePolicy::validateReason('lý do')[0], 'Lý do cần cụ thể, từ 10 đến 500 ký tự');
 check('lý do dài hơn giới hạn bị từ chối', PayrollChangePolicy::validateReason(str_repeat('a', 501))[0], 'Lý do cần cụ thể, từ 10 đến 500 ký tự');
 check('lý do tiếng Việt cụ thể hợp lệ', PayrollChangePolicy::validateReason('Điều chỉnh mức OT')[0], null);
 check('bắt buộc lý do điều chỉnh lương', ContractSalaryAdjustmentPolicy::validate(array_merge($salaryInput, ['reason' => '  ']))[0], 'Lý do cần cụ thể, từ 10 đến 500 ký tự');
 check('chấp nhận điều chỉnh lương hợp lệ', ContractSalaryAdjustmentPolicy::validate($salaryInput)[0], null);
-check('phải có thay đổi mới tạo điều chỉnh', ContractSalaryAdjustmentPolicy::hasChanges($salaryInput, $salaryInput), false);
-check('điều chỉnh có thay đổi so với hiện tại', ContractSalaryAdjustmentPolicy::hasChanges($salaryInput, array_merge($salaryInput, ['base_salary' => '21000000'])), true);
+check('phải có thay đổi mới tạo điều chỉnh', ContractSalaryAdjustmentPolicy::hasChanges($currentContract, $newAdjustment), false);
+check('đổi cơ cấu phụ cấp dù cùng tổng vẫn là thay đổi', ContractSalaryAdjustmentPolicy::hasChanges($currentContract, array_merge($newAdjustment, ['allowance_items' => ['meal' => 500000, 'transport' => 1000000, 'phone' => 500000, 'other' => 0]])), true);
+check('điều chỉnh có thay đổi so với hiện tại', ContractSalaryAdjustmentPolicy::hasChanges($currentContract, array_merge($newAdjustment, ['base_salary' => 21000000])), true);
+check('tổng phụ cấp = tổng các khoản', $newAdjustment['allowance'], 2000000.0);
+check('khoản phụ cấp âm bị từ chối', ContractSalaryAdjustmentPolicy::validate(array_merge($salaryInput, ['allowance_items' => ['meal' => '-1']]))[0], 'Phụ cấp ăn trưa phải là số không âm');
 check('chặn sửa lương qua form hồ sơ', ContractSalaryAdjustmentPolicy::containsCompensationFields(['base_salary' => 21000000]), true);
 check('cho phép cập nhật hồ sơ không có lương', ContractSalaryAdjustmentPolicy::containsCompensationFields(['full_name' => 'Nguyễn Văn An']), false);
-$employeeController = new EmployeeController();
-$employeeValidation = new ReflectionMethod(EmployeeController::class, 'validate');
-$employeeValidation->setAccessible(true);
-$employeeInput = [
-    'employee_code' => 'NV003',
-    'full_name' => 'Nguyễn Thị Mai',
-    'email' => 'mai@example.vn',
-    'department' => 'Kế toán',
-    'position' => 'Kế toán viên',
-    'status' => 'Đang làm việc',
-    'joined_at' => '2026-01-01',
-    'base_salary' => '10000000',
-    'insurance_salary' => '10000000',
-    'dependents_count' => '0',
-];
-check('bắt buộc nhập phụ cấp khi tạo hợp đồng', $employeeValidation->invoke($employeeController, $employeeInput, true)[1], 'Phụ cấp lương cố định là bắt buộc; nhập 0 nếu không có');
-$employeeInput['allowance'] = '0';
-[$validatedEmployee, $employeeError] = $employeeValidation->invoke($employeeController, $employeeInput, true);
-check('chấp nhận phụ cấp cố định bằng 0', $employeeError, null);
-check('giữ phụ cấp bằng 0 sau chuẩn hóa', $validatedEmployee['allowance'], 0.0);
-
+check('đọc nhãn phụ cấp theo mẫu cũ về khoản phụ cấp khác', ContractSchema::labelIndex()[ContractSchema::normalizeLabel('Phụ cấp cố định (VNĐ/tháng)')] ?? null, 'allowance_other');
 echo "\nPayrollEngine::calculateNetSalary\n";
 // Kỳ 2026: 20tr lương + 2tr phụ cấp, BH 10,5% trên 20tr, không người phụ thuộc
 $r = PayrollEngine::calculateNetSalary(20_000_000, 2_000_000, 22, 22, 0, 1.5, 0, null, 2026);

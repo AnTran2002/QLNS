@@ -69,9 +69,9 @@ export function StatTile({ label, value, hint, icon: Icon, className }) {
 /* ------------------------------------------------------------------ */
 
 const STATUS_DOT = {
-  "Đang làm việc": "bg-success",
+  "Nhân viên chính thức": "bg-success",
   "Thử việc": "bg-warning",
-  "Nghỉ phép": "bg-muted-foreground",
+  "Đã thôi việc": "bg-muted-foreground",
 };
 
 export function EmployeeStatusBadge({ status, className }) {

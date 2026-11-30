@@ -129,13 +129,21 @@ class PayrollModel extends BaseModel {
         return array_map([self::class, 'decodeBreakdown'], $stmt->fetchAll());
     }
 
+    /**
+     * Danh sách nhân viên cho nghiệp vụ lương (ACCOUNTANT): kèm hợp đồng hiện hành
+     * để tính quỹ lương; không có thông tin cá nhân nhạy cảm.
+     */
     public function getPayrollRoster(): array
     {
-        $stmt = $this->db->query(
-            "SELECT id, employee_code, full_name, department, position, status
-             FROM users
-             ORDER BY employee_code"
+        $stmt = $this->db->prepare(
+            "SELECT u.id, u.employee_code, u.full_name, u.department, u.position, u.status,
+                    c.id AS contract_id, " . SalaryAdjustmentSql::selectedFields('c', 'sa') . "
+             FROM users u
+             LEFT JOIN contracts c ON c.user_id = u.id
+             " . SalaryAdjustmentSql::effectiveJoin('c', 'sa', ':effective_month') . "
+             ORDER BY u.employee_code"
         );
+        $stmt->execute(['effective_month' => date('Y-m')]);
         return array_map(static function (array $row): array {
             $row['id'] = (int) $row['id'];
             return $row;
@@ -452,6 +460,18 @@ class PayrollModel extends BaseModel {
         $stmt->execute(['period_id' => $periodId]);
         $period = $stmt->fetch(PDO::FETCH_ASSOC);
         return $period ?: null;
+    }
+
+    /** Đánh dấu đã chi trả: chỉ khi kỳ đang LOCKED (migration 015 lưu người và thời điểm xác nhận). */
+    public function markPeriodPaid(int $periodId, int $confirmedBy): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE payroll_periods
+             SET status = 'PAID', paid_at = NOW(), paid_by = :paid_by
+             WHERE id = :period_id AND status = 'LOCKED'"
+        );
+        $stmt->execute(['period_id' => $periodId, 'paid_by' => $confirmedBy]);
+        return $stmt->rowCount() === 1;
     }
 
     public function changePeriodStatus(int $periodId, string $from, string $to): bool

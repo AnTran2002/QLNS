@@ -108,8 +108,8 @@ match ($action) {
     // Quản lý nhân viên + hợp đồng (HR)
     'employees'          => (new EmployeeController)->index(),
     'employees/show'     => (new EmployeeController)->show(),
-    'employees/create'   => (new EmployeeController)->store(),
     'employees/update'   => (new EmployeeController)->update(),
+    'employees/history'  => (new EmployeeController)->history(),
     'employees/delete'   => (new EmployeeController)->destroy(),
 
     // Bảng lương (ACCOUNTANT)
@@ -122,6 +122,7 @@ match ($action) {
     'payroll/calculate'  => (new PayrollController)->calculateAndSave(),
     'payroll/run'        => (new PayrollController)->run(),
     'payroll/lock'       => (new PayrollController)->lockPeriod(),
+    'payroll/pay'        => (new PayrollController)->payPeriod(),
     'payroll/bank-account' => (new PayrollController)->saveBankAccount(),
     'payroll/export' => (new PayrollController)->exportExcel(),
     'payroll/export-bank-transfers' => (new PayrollController)->exportBankTransfers(),

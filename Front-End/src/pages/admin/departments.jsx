@@ -89,7 +89,7 @@ export default function DepartmentsPage() {
                   {g.members.map((m) => (
                     <li key={m.id}>
                       <Link
-                        to={`/nhan-su/nhan-vien?xem=${m.id}`}
+                        to={`/nhan-su/hop-dong?xem=${m.id}`}
                         className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-muted/60"
                       >
                         <span className="grid min-w-0 flex-1">

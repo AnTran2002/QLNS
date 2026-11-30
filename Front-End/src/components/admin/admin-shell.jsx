@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { ArrowLeftRight, ChevronsUpDown, GraduationCap, LogOut, Monitor, Moon, Search, Sun } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronsUpDown, GraduationCap, LogOut, Monitor, Moon, Search, Sun } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
@@ -41,23 +41,83 @@ import {
 import { useAuth, workspacesFor } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { ROLES } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 
 const isActive = (item, pathname) => (item.end ? pathname === item.to : pathname.startsWith(item.to));
+
+/** Mọi mục điều hướng, kể cả mục con nằm trong dropdown (`children`). */
+const flattenItems = (groups) => groups.flatMap((g) => g.items.flatMap((i) => i.children ?? [i]));
+
+/** Mục có dropdown: bấm để xổ xuống các mục con; tự mở khi đang ở một trang con. */
+function CollapsibleNavItem({ item, pathname, onNavigate }) {
+  const Icon = item.icon;
+  const childActive = item.children.some((child) => isActive(child, pathname));
+  const [open, setOpen] = useState(childActive);
+  useEffect(() => {
+    if (childActive) setOpen(true);
+  }, [childActive]);
+
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton isActive={childActive} tooltip={item.label} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon />
+        <span className="flex-1">{item.label}</span>
+        <ChevronDown className={cn("size-4 shrink-0 transition-transform duration-200 group-data-[state=collapsed]/sidebar:hidden", open && "rotate-180")} />
+      </SidebarMenuButton>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.ul
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="group-data-[state=collapsed]/sidebar:hidden ml-[18px] mt-0.5 grid gap-0.5 overflow-hidden border-l border-sidebar-border pl-2.5"
+          >
+            {item.children.map((child) => {
+              const ChildIcon = child.icon;
+              const active = isActive(child, pathname);
+              return (
+                <li key={child.to}>
+                  <NavLink
+                    to={child.to}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex h-8 items-center gap-2 rounded-md px-2 text-[13px] transition-colors hover:bg-sidebar-accent",
+                      active ? "font-medium text-sidebar-foreground" : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
+                    )}
+                  >
+                    <ChildIcon className="size-3.5 shrink-0" />
+                    <span className="truncate">{child.label}</span>
+                  </NavLink>
+                </li>
+              );
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </SidebarMenuItem>
+  );
+}
 
 function NavGroups({ groups }) {
   const { pathname } = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
+  const onNavigate = () => isMobile && setOpenMobile(false);
 
   return groups.map((group) => (
     <SidebarGroup key={group.label}>
       <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
       <SidebarMenu>
         {group.items.map((item) => {
+          if (item.children) {
+            return <CollapsibleNavItem key={item.label} item={item} pathname={pathname} onNavigate={onNavigate} />;
+          }
           const Icon = item.icon;
           return (
             <SidebarMenuItem key={item.to}>
               <SidebarMenuButton asChild isActive={isActive(item, pathname)} tooltip={item.label}>
-                <NavLink to={item.to} end={item.end} onClick={() => isMobile && setOpenMobile(false)}>
+                <NavLink to={item.to} end={item.end} onClick={onNavigate}>
                   <Icon />
                   <span>{item.label}</span>
                 </NavLink>
@@ -187,8 +247,8 @@ function AdminHeader({ groups, title, searchLabel, onSearch }) {
   const workspaces = workspacesFor(user);
   const currentWorkspaceIndex = workspaces.findIndex(({ path }) => pathname === path || pathname.startsWith(`${path}/`));
   const nextWorkspace = currentWorkspaceIndex >= 0 ? workspaces[(currentWorkspaceIndex + 1) % workspaces.length] : workspaces[0];
-  const current = groups.flatMap((g) => g.items).find((i) => isActive(i, pathname));
-  const group = groups.find((g) => g.items.includes(current));
+  const current = flattenItems(groups).find((i) => isActive(i, pathname));
+  const group = groups.find((g) => g.items.some((i) => i === current || i.children?.includes(current)));
   const scrolled = useScrolled();
 
   return (

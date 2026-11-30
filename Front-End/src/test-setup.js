@@ -1,10 +1,8 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, configure } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { configure } from "@testing-library/react";
 
+// Vitest globals (describe/it/afterEach) bật trong vite.config.js → RTL tự dọn DOM sau mỗi test.
 configure({ asyncUtilTimeout: 5000 });
-
-afterEach(() => cleanup());
 
 // jsdom không có matchMedia / ResizeObserver (sidebar & radix cần)
 if (!window.matchMedia) {

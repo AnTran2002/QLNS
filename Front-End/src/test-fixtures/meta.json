@@ -60,9 +60,9 @@
   "Vận hành"
  ],
  "employee_statuses": [
-  "Đang làm việc",
+  "Nhân viên chính thức",
   "Thử việc",
-  "Nghỉ phép"
+  "Đã thôi việc"
  ],
  "roles": [
   "ADMIN",

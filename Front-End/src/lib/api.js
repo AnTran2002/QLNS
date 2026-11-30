@@ -187,10 +187,11 @@ export const api = {
 
   // ---- Quản lý nhân viên (HR) ----
   employees: () => callApi("employees").then(toNumberList),
-  createEmployee: (e) => callApi("employees/create", { method: "POST", data: employeePayload(e) }),
   updateEmployee: (id, e) =>
     callApi("employees/update", { method: "PUT", params: { id }, data: employeePayload(e, false) }),
   deleteEmployee: (id) => callApi("employees/delete", { method: "DELETE", params: { id } }),
+  /** Nhật ký chỉnh sửa hồ sơ: [{ id, field, old_value, new_value, changed_at, changed_by_name, changed_by_code }] */
+  employeeHistory: (id) => callApi("employees/history", { params: { id } }),
 
   // ---- Hợp đồng (ContractController) ----
   contracts: () => callApi("contracts").then(toNumberList),
@@ -203,7 +204,10 @@ export const api = {
       data: {
         base_salary: Number(adjustment.base_salary),
         insurance_salary: Number(adjustment.insurance_salary),
-        allowance: Number(adjustment.allowance),
+        // Phụ cấp theo từng khoản; backend cộng thành tổng `allowance`.
+        allowance_items: Object.fromEntries(
+          Object.entries(adjustment.allowance_items ?? {}).map(([k, v]) => [k, Number(v) || 0]),
+        ),
         dependents_count: Number(adjustment.dependents_count),
         reason: adjustment.reason,
       },
@@ -252,6 +256,10 @@ export const api = {
     }),
   runPayroll: (periodId, reasons) =>
     callApi("payroll/run", { method: "POST", data: { period_id: periodId, reasons } }),
+  /** Khoá sổ kỳ lương (DRAFT → LOCKED): phát hành phiếu lương cho nhân viên. */
+  lockPayroll: (periodId) => callApi("payroll/lock", { method: "POST", data: { period_id: periodId } }),
+  /** Kế toán xác nhận đã chuyển khoản xong (LOCKED → PAID). */
+  markPayrollPaid: (periodId) => callApi("payroll/pay", { method: "POST", data: { period_id: periodId } }),
 
   // ---- Danh mục dùng chung từ CSDL (MetaController) ----
   /** Chi nhánh, phòng ban, ENUM trạng thái, ngày lễ, tham số luật tính lương, cấu trúc hợp đồng… */

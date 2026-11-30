@@ -17,9 +17,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...mod, api: fns };
 });
 
-const HR_USER = { id: 1, employee_code: "NV001", full_name: "Nguyễn Văn An", email: "an@x.vn", role: "EMPLOYEE", roles: ["EMPLOYEE", "HR"], department: "Nhân sự", position: "Giám đốc nhân sự", status: "Đang làm việc", joined_at: "2026-01-01" };
+const HR_USER = { id: 1, employee_code: "NV001", full_name: "Nguyễn Văn An", email: "an@x.vn", role: "EMPLOYEE", roles: ["EMPLOYEE", "HR"], department: "Nhân sự", position: "Giám đốc nhân sự", status: "Nhân viên chính thức", joined_at: "2026-01-01" };
 const PAYROLL_USER = { ...HR_USER, id: 7, employee_code: "NV006", full_name: "Nguyễn Ngọc Lan", roles: ["EMPLOYEE", "ACCOUNTANT"], department: "Kế toán", position: "Kế toán tổng hợp" };
-const EMPLOYEE = { id: 2, employee_code: "NV002", full_name: "Trần Thị Bình", email: "binh@x.vn", role: "EMPLOYEE", department: "Thiết kế", position: "Designer", status: "Đang làm việc", joined_at: "2026-01-02", tutorial_completed_at: "2026-01-02 09:00:00" };
+const EMPLOYEE = { id: 2, employee_code: "NV002", full_name: "Trần Thị Bình", email: "binh@x.vn", role: "EMPLOYEE", department: "Thiết kế", position: "Designer", status: "Nhân viên chính thức", joined_at: "2026-01-02", tutorial_completed_at: "2026-01-02 09:00:00" };
 
 const DASHBOARD = {
   user_info: EMPLOYEE,
@@ -105,7 +105,7 @@ describe("Phân quyền & đăng nhập", () => {
     await user.type(await screen.findByLabelText("Mã nhân viên hoặc email"), "NV001");
     await user.type(screen.getByLabelText("Mật khẩu"), "123456");
     await user.click(screen.getByRole("button", { name: /Đăng nhập/ }));
-    expect(await screen.findByRole("heading", { name: "Nhân viên" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Tổng quan nhân sự" })).toBeInTheDocument();
     expect(api.login).toHaveBeenCalledWith("NV001", "123456");
   });
 
@@ -120,17 +120,19 @@ describe("Phân quyền & đăng nhập", () => {
   it("nhân sự không vào được khu vực Kế toán", async () => {
     api.me.mockResolvedValue({ user: HR_USER });
     renderApp("/ke-toan/bang-luong");
-    expect(await screen.findByRole("heading", { name: "Nhân viên" })).toBeInTheDocument();
-    expect(api.employees).toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { name: "Tổng quan nhân sự" })).toBeInTheDocument();
+    expect(api.leaveRequests).toHaveBeenCalled();
     expect(api.payrollRoster).not.toHaveBeenCalled();
+    expect(api.payrollPeriods).not.toHaveBeenCalled();
   });
 
   it("kế toán không vào được hồ sơ nhân sự", async () => {
     api.me.mockResolvedValue({ user: PAYROLL_USER });
     renderApp("/nhan-su/nhan-vien");
-    expect(await screen.findByRole("heading", { name: "Bảng lương" })).toBeInTheDocument();
-    expect(api.payrollRoster).toHaveBeenCalled();
-    expect(api.employees).not.toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { name: "Tổng quan kế toán" })).toBeInTheDocument();
+    expect(api.payrollPeriods).toHaveBeenCalled();
+    expect(api.leaveRequests).not.toHaveBeenCalled();
+    expect(api.contractDocuments).not.toHaveBeenCalled();
   });
 
   it("HR chuyển sang cổng cá nhân mà vẫn dùng cùng phiên nhân viên", async () => {
@@ -144,7 +146,7 @@ describe("Phân quyền & đăng nhập", () => {
 });
 
 const ATT_ROW = {
-  user_id: 2, employee_code: "NV002", full_name: "Trần Thị Bình", department: "Thiết kế", employee_status: "Đang làm việc",
+  user_id: 2, employee_code: "NV002", full_name: "Trần Thị Bình", department: "Thiết kế", employee_status: "Nhân viên chính thức",
   base_salary: 18500000, insurance_salary: 15000000, allowance: 2500000, dependents_count: 1,
   payroll_item_id: null, actual_days: 0, ot_hours: 0, gross_salary: 0, social_insurance: 0, tax_deduction: 0, personal_tax: 0, net_salary: 0,
 };
@@ -354,28 +356,12 @@ describe("Nghỉ phép", () => {
 });
 
 describe("Điều chỉnh lương", () => {
-  it("yêu cầu phụ cấp cố định khi tạo hợp đồng và chấp nhận giá trị 0", async () => {
+  it("không tạo nhân viên trực tiếp: ?moi=1 không mở form thêm mới", async () => {
     api.me.mockResolvedValue({ user: HR_USER });
-    api.createEmployee.mockResolvedValue({ id: 3 });
     renderApp("/nhan-su/nhan-vien?moi=1");
 
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Họ và tên"), "Nguyễn Thị Mai");
-    await user.type(screen.getByLabelText("Email"), "mai@x.vn");
-    await user.type(screen.getByLabelText("Phòng ban"), "Kế toán");
-    await user.type(screen.getByLabelText("Chức danh"), "Kế toán viên");
-
-    const allowance = screen.getByLabelText("Phụ cấp lương cố định (₫/tháng)");
-    expect(allowance).toBeRequired();
-    await user.click(screen.getByRole("button", { name: "Thêm nhân viên" }));
-    expect(await screen.findByText("Phụ cấp lương cố định bắt buộc nhập (nhập 0 nếu không có)")).toBeInTheDocument();
-    expect(api.createEmployee).not.toHaveBeenCalled();
-
-    await user.type(allowance, "0");
-    await user.click(screen.getByRole("button", { name: "Thêm nhân viên" }));
-    await waitFor(() => expect(api.createEmployee).toHaveBeenCalledWith(
-      expect.objectContaining({ allowance: "0" }),
-    ));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Thêm nhân viên" })).not.toBeInTheDocument());
+    expect(screen.queryByLabelText("Họ và tên")).not.toBeInTheDocument();
   });
 
   it("bắt buộc lý do và gửi điều chỉnh qua luồng riêng", async () => {
@@ -400,9 +386,14 @@ describe("Điều chỉnh lương", () => {
     renderApp("/nhan-su/hop-dong");
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: `Điều chỉnh lương của ${HR_USER.full_name}` }));
-    await user.clear(screen.getByLabelText("Lương cơ bản (₫)"));
-    await user.type(screen.getByLabelText("Lương cơ bản (₫)"), "26000000");
+    await user.click(await screen.findByRole("button", { name: `Thao tác với ${HR_USER.full_name}` }));
+    await user.click(await screen.findByRole("menuitem", { name: /Điều chỉnh lương/ }));
+    // Chờ lịch sử điều chỉnh tải xong; đặt giá trị trực tiếp thay vì gõ từng ký tự vào ô số
+    // (gõ từng ký tự dưới tải nặng làm rơi ký tự và khiến test không ổn định).
+    await waitFor(() => expect(screen.queryByText("Đang tải lịch sử điều chỉnh…")).not.toBeInTheDocument());
+    const baseSalary = screen.getByLabelText("Lương cơ bản (₫)");
+    fireEvent.change(baseSalary, { target: { value: "26000000" } });
+    expect(baseSalary).toHaveValue(26000000);
     await user.click(screen.getByRole("button", { name: "Ghi nhận điều chỉnh" }));
 
     expect(await screen.findByText("Lý do cần cụ thể, từ 10 đến 500 ký tự")).toBeInTheDocument();

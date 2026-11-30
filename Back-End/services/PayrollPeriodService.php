@@ -26,6 +26,35 @@ class PayrollPeriodService
         $this->payrollModel = $payrollModel ?? new PayrollModel();
     }
 
+    /**
+     * Kế toán xác nhận đã chuyển khoản xong: LOCKED → PAID.
+     * Không tự động — chỉ thực hiện khi kế toán bấm xác nhận.
+     */
+    public function markPaid(int $periodId, int $confirmedBy): array
+    {
+        $this->payrollModel->beginTransaction();
+
+        try {
+            $period = $this->payrollModel->getPeriodByIdForUpdate($periodId);
+            if (!$period) {
+                throw new PayrollPeriodException(404, 'Không tìm thấy kỳ lương');
+            }
+            if ($period['status'] !== 'LOCKED') {
+                throw new PayrollPeriodException(409, 'Chỉ xác nhận chi trả cho kỳ đã khóa sổ (LOCKED)');
+            }
+            if (!$this->payrollModel->markPeriodPaid($periodId, $confirmedBy)) {
+                throw new PayrollPeriodException(409, 'Kỳ lương đã được thay đổi bởi một yêu cầu khác');
+            }
+
+            $this->payrollModel->commit();
+        } catch (Throwable $e) {
+            $this->payrollModel->rollBack();
+            throw $e;
+        }
+
+        return ['period' => $this->payrollModel->getPeriodById($periodId)];
+    }
+
     public function lock(int $periodId): array
     {
         $this->payrollModel->beginTransaction();

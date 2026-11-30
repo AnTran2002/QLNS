@@ -21,15 +21,15 @@ INSERT IGNORE INTO `users`
    `status`, `joined_at`, `bank_name`, `bank_account_name`, `bank_account_number`)
 VALUES
   ('NV006', 'Nguyễn Ngọc Lan', 'lan.nguyen@company.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
-   'EMPLOYEE', 'Kế toán', 'Kế toán tổng hợp', 'Đang làm việc', '2026-02-01', 'DEMO VCB', 'NGUYEN NGOC LAN', '000000000006'),
+   'EMPLOYEE', 'Kế toán', 'Kế toán tổng hợp', 'Nhân viên chính thức', '2026-02-01', 'DEMO VCB', 'NGUYEN NGOC LAN', '000000000006'),
   ('NV007', 'Võ Quốc Quân', 'quan.vo@company.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
    'EMPLOYEE', 'Kỹ thuật', 'QA Engineer', 'Thử việc', '2026-03-01', 'DEMO BIDV', 'VO QUOC QUAN', '000000000007'),
   ('NV008', 'Phạm Thu Mai', 'mai.pham@company.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
-   'EMPLOYEE', 'Nhân sự', 'Chuyên viên tuyển dụng', 'Đang làm việc', '2026-04-01', 'DEMO VietinBank', 'PHAM THU MAI', '000000000008'),
+   'EMPLOYEE', 'Nhân sự', 'Chuyên viên tuyển dụng', 'Nhân viên chính thức', '2026-04-01', 'DEMO VietinBank', 'PHAM THU MAI', '000000000008'),
   ('NV009', 'Đỗ Anh Tuấn', 'tuan.do@company.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
-   'EMPLOYEE', 'Kinh doanh', 'Chuyên viên kinh doanh', 'Nghỉ phép', '2026-05-01', 'DEMO MB Bank', 'DO ANH TUAN', '000000000009'),
+   'EMPLOYEE', 'Kinh doanh', 'Chuyên viên kinh doanh', 'Nhân viên chính thức', '2026-05-01', 'DEMO MB Bank', 'DO ANH TUAN', '000000000009'),
   ('NV010', 'Bùi Thảo Linh', 'linh.bui@company.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
-   'EMPLOYEE', 'Thiết kế', 'Graphic Designer', 'Đang làm việc', '2026-06-01', 'DEMO Agribank', 'BUI THAO LINH', '000000000010');
+   'EMPLOYEE', 'Thiết kế', 'Graphic Designer', 'Nhân viên chính thức', '2026-06-01', 'DEMO Agribank', 'BUI THAO LINH', '000000000010');
 
 -- Hop dong; chi them khi dung tai khoan demo va chua co hop dong nao.
 INSERT INTO `contracts`

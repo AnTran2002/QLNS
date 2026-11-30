@@ -353,6 +353,35 @@ class PayrollController
         }
     }
 
+    /** POST ?action=payroll/pay — kế toán xác nhận đã chi trả kỳ đã khóa sổ. */
+    public function payPeriod()
+    {
+        if (!require_method('POST') || !require_permission('ACCOUNTANT')) {
+            return;
+        }
+
+        $input = read_json_body();
+        if ($input === null) {
+            return json_response(400, null, 'Dữ liệu JSON không hợp lệ');
+        }
+        $periodId = filter_var($input['period_id'] ?? null, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1],
+        ]);
+        if ($periodId === false) {
+            return json_response(400, null, 'period_id phải là số nguyên dương');
+        }
+
+        try {
+            $result = (new PayrollPeriodService())->markPaid($periodId, (int) $_SESSION['user_id']);
+            json_response(200, $result, 'Đã xác nhận chi trả kỳ lương');
+        } catch (PayrollPeriodException $e) {
+            json_response($e->statusCode, $e->details ?: null, $e->getMessage());
+        } catch (PDOException $e) {
+            error_log($e->getMessage());
+            json_response(500, null, 'Không thể xác nhận chi trả do lỗi cơ sở dữ liệu');
+        }
+    }
+
     public function lockPeriod()
     {
         if (!require_method('POST') || !require_permission('ACCOUNTANT')) {

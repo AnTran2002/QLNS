@@ -93,12 +93,12 @@ class ContractModel extends BaseModel
             "INSERT INTO {$this->table}
                 (user_id, contract_number, contract_type, start_date, end_date, probation_days, probation_salary_rate,
                  job_title, branch_id, working_hours_per_day, working_days_per_week, annual_leave_days,
-                 base_salary, insurance_salary, dependents_count, allowance, payment_method, pay_day, commitments,
+                 base_salary, insurance_salary, dependents_count, allowance, allowance_items, payment_method, pay_day, commitments,
                  signed_date, document_id)
              VALUES
                 (:user_id, :contract_number, :contract_type, :start_date, :end_date, :probation_days, :probation_salary_rate,
                  :job_title, :branch_id, :working_hours_per_day, :working_days_per_week, :annual_leave_days,
-                 :base_salary, :insurance_salary, :dependents_count, :allowance, :payment_method, :pay_day, :commitments,
+                 :base_salary, :insurance_salary, :dependents_count, :allowance, :allowance_items, :payment_method, :pay_day, :commitments,
                  :signed_date, :document_id)"
         );
         $stmt->execute([
@@ -118,6 +118,7 @@ class ContractModel extends BaseModel
             'insurance_salary' => $d['insurance_salary'],
             'dependents_count' => $d['dependents_count'],
             'allowance' => $d['allowance'],
+            'allowance_items' => json_encode($d['allowance_items'], JSON_UNESCAPED_UNICODE),
             'payment_method' => $d['payment_method'],
             'pay_day' => $d['pay_day'],
             'commitments' => $d['commitments'],
@@ -127,18 +128,4 @@ class ContractModel extends BaseModel
         return (int) $this->db->lastInsertId();
     }
 
-    public function createForUser(int $userId, array $data): void
-    {
-        $stmt = $this->db->prepare(
-            "INSERT INTO {$this->table} (user_id, base_salary, insurance_salary, allowance, dependents_count)
-             VALUES (:user_id, :base_salary, :insurance_salary, :allowance, :dependents_count)"
-        );
-        $stmt->execute([
-            'user_id'          => $userId,
-            'base_salary'      => $data['base_salary'],
-            'insurance_salary' => $data['insurance_salary'],
-            'allowance'        => $data['allowance'],
-            'dependents_count' => $data['dependents_count'],
-        ]);
-    }
 }

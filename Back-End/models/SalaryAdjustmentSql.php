@@ -7,6 +7,7 @@ class SalaryAdjustmentSql
         return "COALESCE({$adjustmentAlias}.base_salary, {$contractAlias}.base_salary) AS base_salary,
                 COALESCE({$adjustmentAlias}.insurance_salary, {$contractAlias}.insurance_salary) AS insurance_salary,
                 COALESCE({$adjustmentAlias}.allowance, {$contractAlias}.allowance) AS allowance,
+                COALESCE({$adjustmentAlias}.allowance_items, {$contractAlias}.allowance_items) AS allowance_items,
                 COALESCE({$adjustmentAlias}.dependents_count, {$contractAlias}.dependents_count) AS dependents_count";
     }
 

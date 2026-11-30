@@ -73,7 +73,10 @@ final class ContractSchema
 
             // Tiền lương
             'base_salary' => ['Mức lương chính (VNĐ/tháng)', 'salary', true, 'money', 'Không thấp hơn lương tối thiểu vùng'],
-            'allowance' => ['Phụ cấp lương cố định (VNĐ/tháng)', 'salary', true, 'money', 'Theo mức cố định ghi trong hợp đồng; nhập 0 nếu không có'],
+            'allowance_meal' => ['Phụ cấp ăn trưa (VNĐ/tháng)', 'salary', false, 'money', 'Hỗ trợ bữa ăn trong giờ làm việc; để trống nếu không có'],
+            'allowance_transport' => ['Phụ cấp đi lại (VNĐ/tháng)', 'salary', false, 'money', 'Xăng xe, gửi xe từ nhà đến nơi làm việc; để trống nếu không có'],
+            'allowance_phone' => ['Phụ cấp điện thoại (VNĐ/tháng)', 'salary', false, 'money', 'Cước điện thoại, internet phục vụ công việc; để trống nếu không có'],
+            'allowance_other' => ['Phụ cấp khác (VNĐ/tháng)', 'salary', false, 'money', 'Khoản phụ cấp cố định khác ghi trong hợp đồng; để trống nếu không có'],
             'insurance_salary' => ['Lương đóng BHXH (VNĐ/tháng)', 'salary', true, 'money', 'Không thấp hơn mức lương chính'],
             'payment_method' => ['Hình thức trả lương', 'salary', true, 'enum', 'Chuyển khoản / Tiền mặt'],
             'pay_day' => ['Ngày trả lương hằng tháng', 'salary', true, 'int', '1–31'],
@@ -123,12 +126,26 @@ final class ContractSchema
         return $s;
     }
 
-    /** Bảng nhãn đã chuẩn hoá → key. */
+    /**
+     * Nhãn thay thế khi đọc file đã điền (các phiên bản mẫu cũ hoặc cách viết khác).
+     * Khi đọc file, mọi nhãn trong bảng này đều map về cùng một key trường.
+     */
+    public const LABEL_ALIASES = [
+        // Mẫu cũ ghi một dòng phụ cấp chung → coi là khoản "khác" cho đến khi HR phân loại.
+        'allowance_other' => ['Phụ cấp lương cố định (VNĐ/tháng)', 'Phụ cấp cố định (VNĐ/tháng)', 'Phụ cấp (VNĐ/tháng)'],
+    ];
+
+    /** Bảng nhãn đã chuẩn hoá → key (gồm cả nhãn thay thế). */
     public static function labelIndex(): array
     {
         $index = [];
         foreach (self::fields() as $key => [$label]) {
             $index[self::normalizeLabel($label)] = $key;
+        }
+        foreach (self::LABEL_ALIASES as $key => $aliases) {
+            foreach ($aliases as $alias) {
+                $index[self::normalizeLabel($alias)] = $key;
+            }
         }
         return $index;
     }

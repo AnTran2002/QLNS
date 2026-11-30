@@ -49,10 +49,10 @@ describe("lịch tháng", () => {
 
 describe("lib/hr", () => {
   it("gom phòng ban, sắp theo số người", () => {
-    const emp = (department, status = "Đang làm việc") => ({ department, status, base_salary: 10, allowance: 1 });
+    const emp = (department, status = "Nhân viên chính thức") => ({ department, status, base_salary: 10, allowance: 1 });
     const groups = groupByDepartment([emp("A"), emp("B"), emp("B", "Thử việc"), emp(null)]);
     expect(groups.map((g) => g.name)).toEqual(["B", "A", "Chưa phân phòng"]);
-    expect(groups[0]).toMatchObject({ payroll: 22, byStatus: { "Đang làm việc": 1, "Thử việc": 1 } });
+    expect(groups[0]).toMatchObject({ payroll: 22, byStatus: { "Nhân viên chính thức": 1, "Thử việc": 1 } });
   });
 
   it("lương tạm tính theo ngày đã làm", () => {

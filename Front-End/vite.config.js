@@ -25,6 +25,12 @@ export default defineConfig(({ mode }) => {
     // Kiểm thử (Vitest): file *.test.js(x) nằm cạnh mã nguồn trong src/.
     test: {
       environment: "jsdom",
+      globals: true,
+      // vmThreads: worker mặc định (forks/threads) không nạp được runner của Vitest 5 trên máy này
+      // → "Vitest failed to find the current suite". vmThreads chạy đúng.
+      pool: "vmThreads",
+      // Trang nhiều biểu đồ + lazy-load chậm hơn 5 giây khi chạy song song cả bộ test.
+      testTimeout: 15000,
       setupFiles: ["./src/test-setup.js"],
       css: false,
     },

@@ -39,7 +39,7 @@ function SpotlightBody({ items, onClose }) {
             label: e.full_name,
             sub: `${e.employee_code} · ${e.position} · ${e.department}`,
             person: e,
-            to: `/nhan-su/nhan-vien?xem=${e.id}`,
+            to: `/nhan-su/hop-dong?xem=${e.id}`,
           }))
       : [];
     return [...pages, ...people];

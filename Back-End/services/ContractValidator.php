@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/ContractSchema.php';
+require_once __DIR__ . '/ContractAllowance.php';
 require_once __DIR__ . '/PayrollConfig.php';
 require_once __DIR__ . '/../models/BaseModel.php';
 
@@ -38,6 +39,14 @@ class ContractValidator extends BaseModel
             }
             $this->data[$key] = $this->normalize($key, $type, $value, $label);
         }
+
+        // Tổng phụ cấp = tổng các khoản; chi tiết từng khoản lưu riêng để HR phân loại.
+        $items = [];
+        foreach (array_keys(ContractAllowance::TYPES) as $type) {
+            $items[$type] = round((float) ($this->data['allowance_' . $type] ?? 0), 2);
+        }
+        $this->data['allowance_items'] = $items;
+        $this->data['allowance'] = round(array_sum($items), 2);
 
         $this->checkEmployee();
         $this->checkContract();
@@ -392,7 +401,7 @@ class ContractValidator extends BaseModel
         $d['probation_days'] ??= 0;
         $d['probation_salary_rate'] = $d['probation_days'] > 0 ? ($d['probation_salary_rate'] ?? 1.0) : 1.0;
         $d['qualification'] ??= 'OTHER';
-        $d['status'] = $d['probation_days'] > 0 ? 'Thử việc' : 'Đang làm việc';
+        $d['status'] = $d['probation_days'] > 0 ? 'Thử việc' : 'Nhân viên chính thức';
         $d['joined_at'] = $d['start_date'];
         $parts = [];
         if ($d['job_description']) {

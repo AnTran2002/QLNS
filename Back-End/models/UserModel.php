@@ -244,28 +244,6 @@ class UserModel extends BaseModel
         return (int) $stmt->fetchColumn() > 0;
     }
 
-    public function create(array $data): int
-    {
-        $stmt = $this->db->prepare(
-            "INSERT INTO {$this->table}
-                (employee_code, full_name, email, password, role, department, position, status, joined_at)
-             VALUES
-                (:employee_code, :full_name, :email, :password, :role, :department, :position, :status, :joined_at)"
-        );
-        $stmt->execute([
-            'employee_code' => $data['employee_code'],
-            'full_name'     => $data['full_name'],
-            'email'         => $data['email'],
-            'password'      => password_hash($data['password'], PASSWORD_DEFAULT),
-            'role'          => $data['role'],
-            'department'    => $data['department'],
-            'position'      => $data['position'],
-            'status'        => $data['status'],
-            'joined_at'     => $data['joined_at'],
-        ]);
-        return (int) $this->db->lastInsertId();
-    }
-
     public function update(int $id, array $data): void
     {
         $stmt = $this->db->prepare(

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Calculator, Download, FileText, Loader2, Lock, Wallet } from "lucide-react";
+import { Banknote, Calculator, Download, FileText, Loader2, Lock, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/animate-ui/components/buttons/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/animate-ui/components/radix/dialog";
@@ -166,6 +166,23 @@ export default function PayrollPage() {
   const editable = period?.status === "DRAFT";
   const error = periodsQuery.error || employeesQuery.error || itemsQuery.error;
 
+  const queryClient = useQueryClient();
+  // Khoá sổ (DRAFT → LOCKED) và xác nhận chi trả (LOCKED → PAID): chỉ kế toán bấm, không tự động.
+  const statusMutation = useMutation({
+    mutationFn: (action) => (action === "pay" ? api.markPayrollPaid(period.id) : api.lockPayroll(period.id)),
+    onSuccess: (_data, action) => {
+      toast.success(action === "pay" ? "Đã xác nhận chi trả kỳ lương" : "Đã khoá sổ kỳ lương");
+      queryClient.invalidateQueries({ queryKey: ["payroll"] });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const confirmStatus = (action) => {
+    const message = action === "pay"
+      ? "Xác nhận đã chuyển khoản xong cho toàn bộ kỳ lương này? Sau khi xác nhận, kỳ lương chuyển sang Đã chi trả."
+      : "Khoá sổ kỳ lương? Phiếu lương sẽ được phát hành cho nhân viên và không thể sửa công, OT.";
+    if (window.confirm(message)) statusMutation.mutate(action);
+  };
+
   return (
     <div className="space-y-10">
       <PageHeader
@@ -191,6 +208,16 @@ export default function PayrollPage() {
             ) : (
               <Button variant="outline" size="sm" disabled>
                 <Download /> Xuất Excel
+              </Button>
+            )}
+            {period?.status === "DRAFT" && items.length > 0 && (
+              <Button size="sm" onClick={() => confirmStatus("lock")} disabled={statusMutation.isPending}>
+                {statusMutation.isPending ? <Loader2 className="animate-spin" /> : <Lock />} Khoá sổ
+              </Button>
+            )}
+            {period?.status === "LOCKED" && (
+              <Button size="sm" onClick={() => confirmStatus("pay")} disabled={statusMutation.isPending}>
+                {statusMutation.isPending ? <Loader2 className="animate-spin" /> : <Banknote />} Xác nhận đã chi trả
               </Button>
             )}
           </>

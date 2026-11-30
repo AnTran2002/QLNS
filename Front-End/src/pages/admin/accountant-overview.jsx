@@ -1,13 +1,12 @@
 import { useMemo } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, Pie, PieChart, XAxis, YAxis } from "recharts";
-import { ArrowRight, ArrowUpRight, CalendarClock, ClipboardList, Clock, FileSignature, Landmark, Users, Wallet } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, XAxis, YAxis } from "recharts";
+import { ArrowRight, ArrowUpRight, CalendarClock, ClipboardList, Clock, FileSignature, Landmark, Wallet } from "lucide-react";
 import { Button } from "@/components/animate-ui/components/buttons/button";
 import { KpiCard, TrendBadge } from "@/components/admin/kpi-card";
 import { ErrorState, LoadingState, PeriodStatusBadge, PersonAvatar } from "@/components/app/kit";
 import { Reveal } from "@/components/app/motion";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ChartContainer,
@@ -22,7 +21,6 @@ import {
 import { Meter } from "@/components/ui/meter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { useMeta } from "@/hooks/use-meta";
 import { formatMoney, formatMoneyShort, formatNumber, formatPeriod } from "@/lib/format";
 import { groupByDepartment } from "@/lib/hr";
 
@@ -33,13 +31,6 @@ const PERIOD_CHART = {
   gross: { label: "Tổng thu nhập (Gross)", color: "var(--chart-1)" },
   net: { label: "Thực nhận (Net)", color: "var(--chart-3)" },
 };
-const STATUS_COLORS = {
-  "Đang làm việc": "var(--chart-1)",
-  "Thử việc": "var(--chart-2)",
-  "Nghỉ phép": "var(--chart-3)",
-};
-const STATUS_FALLBACK_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
-const statusColor = (s, i) => STATUS_COLORS[s] ?? STATUS_FALLBACK_COLORS[i % STATUS_FALLBACK_COLORS.length];
 const DEPT_CHART = { payroll: { label: "Quỹ lương / tháng", color: "var(--chart-1)" } };
 const STRUCTURE = [
   { key: "net", label: "Thực nhận", color: "var(--chart-1)" },
@@ -103,65 +94,6 @@ function PeriodChart({ periods }) {
             </LineChart>
           </ChartContainer>
         )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function StatusDonut({ employees }) {
-  const { employeeStatuses } = useMeta();
-  const statuses = employeeStatuses.length ? employeeStatuses : [...new Set(employees.map((e) => e.status).filter(Boolean))];
-  const STATUS_CHART = Object.fromEntries(statuses.map((s, i) => [s, { label: s, color: statusColor(s, i) }]));
-  const data = statuses.map((s, i) => ({
-    status: s,
-    value: employees.filter((e) => e.status === s).length,
-    fill: statusColor(s, i),
-  }));
-  const total = employees.length;
-
-  return (
-    <Card className="h-full gap-4">
-      <CardHeader>
-        <CardTitle>Trạng thái nhân sự</CardTitle>
-        <CardDescription>Theo cột users.status</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col justify-center gap-5">
-        <div className="relative mx-auto aspect-square w-full max-w-50">
-          <ChartContainer config={STATUS_CHART} className="aspect-square h-full w-full">
-            <PieChart>
-              <ChartTooltip content={<ChartTooltipContent hideLabel nameKey="status" valueFormatter={(v) => `${v} người`} />} />
-              <Pie
-                data={data}
-                dataKey="value"
-                nameKey="status"
-                innerRadius="68%"
-                outerRadius="100%"
-                paddingAngle={2}
-                cornerRadius={4}
-                stroke="var(--card)"
-                strokeWidth={2}
-              >
-                {data.map((d) => (
-                  <Cell key={d.status} fill={d.fill} />
-                ))}
-              </Pie>
-            </PieChart>
-          </ChartContainer>
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-display text-[30px] leading-none font-semibold tracking-[-0.03em] tabular-nums">{total}</span>
-            <span className="mt-1 text-[12px] text-muted-foreground">nhân sự</span>
-          </div>
-        </div>
-        <ul className="grid gap-2 text-[13px]">
-          {data.map((d) => (
-            <li key={d.status} className="flex items-center gap-2">
-              <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: d.fill }} aria-hidden="true" />
-              <span className="flex-1 text-muted-foreground">{d.status}</span>
-              <span className="font-medium tabular-nums">{d.value}</span>
-              <span className="w-10 text-right text-muted-foreground tabular-nums">{total ? Math.round((d.value / total) * 100) : 0}%</span>
-            </li>
-          ))}
-        </ul>
       </CardContent>
     </Card>
   );
@@ -331,7 +263,7 @@ function PeriodsTable({ periods, headcount }) {
         <CardDescription>Bảng payroll_periods · bấm một kỳ để mở lưới chấm công</CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" asChild>
-            <Link to="/admin/bang-luong">
+            <Link to="/ke-toan/bang-luong">
               Bảng lương <ArrowUpRight />
             </Link>
           </Button>
@@ -354,7 +286,7 @@ function PeriodsTable({ periods, headcount }) {
             </TableHeader>
             <TableBody>
               {periods.slice(0, 6).map((p) => (
-                <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/admin/cham-cong?ky=${p.id}`)}>
+                <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/ke-toan/cham-cong?ky=${p.id}`)}>
                   <TableCell className="font-medium">{formatPeriod(p.month_year)}</TableCell>
                   <TableCell>
                     <PeriodStatusBadge status={p.status} />
@@ -378,8 +310,9 @@ function PeriodsTable({ periods, headcount }) {
 
 /* ------------------------------------------------------------------ */
 
-export default function AdminOverview() {
-  const employeesQuery = useQuery({ queryKey: ["employees"], queryFn: api.employees });
+export default function AccountantOverview() {
+  // Roster lương (ACCOUNTANT) thay cho danh sách nhân sự (HR): kế toán không có quyền gọi employees.
+  const employeesQuery = useQuery({ queryKey: ["payroll", "roster"], queryFn: api.payrollRoster });
   const periodsQuery = useQuery({ queryKey: ["payroll", "periods"], queryFn: api.payrollPeriods });
   const employees = useMemo(() => employeesQuery.data ?? [], [employeesQuery.data]);
   const periods = useMemo(() => periodsQuery.data ?? [], [periodsQuery.data]);
@@ -401,8 +334,6 @@ export default function AdminOverview() {
     const withContract = employees.filter((e) => e.contract_id || e.base_salary > 0);
     return {
       total: employees.length,
-      active: employees.filter((e) => e.status === "Đang làm việc").length,
-      probation: employees.filter((e) => e.status === "Thử việc").length,
       contracts: withContract.length,
       fund: employees.reduce((s, e) => s + (e.base_salary || 0) + (e.allowance || 0), 0),
       insurance: employees.reduce((s, e) => s + (e.insurance_salary || 0), 0),
@@ -434,19 +365,14 @@ export default function AdminOverview() {
         <Reveal offset={8}>
           <div className="space-y-1">
             <p className="text-[13px] text-muted-foreground first-letter:uppercase">{todayLabel.format(new Date())}</p>
-            <h1 className="page-title">Tổng quan quản trị</h1>
-            <p className="text-[14px] text-muted-foreground">Nhân sự, hợp đồng và tiền lương — số liệu đọc trực tiếp từ CSDL qlns.</p>
+            <h1 className="page-title">Tổng quan kế toán</h1>
+            <p className="text-[14px] text-muted-foreground">Kỳ lương, chấm công & OT và quỹ lương — số liệu đọc trực tiếp từ CSDL qlns.</p>
           </div>
         </Reveal>
         <Reveal delay={80} offset={8}>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/admin/nhan-vien">
-                <Users /> Nhân viên
-              </Link>
-            </Button>
             <Button size="sm" asChild>
-              <Link to="/admin/cham-cong">
+              <Link to="/ke-toan/cham-cong">
                 <ClipboardList /> Nhập công & OT
               </Link>
             </Button>
@@ -458,12 +384,11 @@ export default function AdminOverview() {
       <section aria-label="Chỉ số chính" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Reveal delay={0} offset={14} className="h-full">
           <KpiCard
-            label="Tổng nhân sự"
-            icon={Users}
+            label="Nhân sự tính lương"
+            icon={Wallet}
             value={formatNumber(stats.total)}
-            action={<Badge variant="secondary">{stats.active} đang làm</Badge>}
-            footer={`${stats.probation} thử việc · ${stats.total - stats.active - stats.probation} nghỉ phép`}
-            hint="Bảng users (mọi vai trò)"
+            footer={`${stats.contracts} có hợp đồng · ${missingContracts} chưa có`}
+            hint="Bảng users, tính theo hợp đồng hiện hành"
           />
         </Reveal>
         <Reveal delay={60} offset={14} className="h-full">
@@ -502,11 +427,11 @@ export default function AdminOverview() {
             action={openPeriod && <PeriodStatusBadge status={openPeriod.status} />}
             hint={
               openPeriod ? (
-                <Link to={`/admin/cham-cong?ky=${openPeriod.id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                <Link to={`/ke-toan/cham-cong?ky=${openPeriod.id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
                   {openEntered >= stats.total ? "Đã nhập đủ OT — xem kỳ lương" : "Tiếp tục nhập OT"} <ArrowRight className="size-3.5" />
                 </Link>
               ) : (
-                <Link to="/admin/cham-cong" className="inline-flex items-center gap-1 text-primary hover:underline">
+                <Link to="/ke-toan/cham-cong" className="inline-flex items-center gap-1 text-primary hover:underline">
                   Tạo kỳ lương đầu tiên <ArrowRight className="size-3.5" />
                 </Link>
               )
@@ -519,11 +444,8 @@ export default function AdminOverview() {
 
       {/* Biểu đồ */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3 *:min-w-0">
-        <Reveal delay={120} offset={14} className="h-full lg:col-span-2">
+        <Reveal delay={120} offset={14} className="h-full lg:col-span-3">
           <PeriodChart periods={periods} />
-        </Reveal>
-        <Reveal delay={180} offset={14} className="h-full">
-          <StatusDonut employees={employees} />
         </Reveal>
       </section>
 

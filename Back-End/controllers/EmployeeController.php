@@ -2,11 +2,13 @@
 
 require_once __DIR__ . '/../services/ContractSalaryAdjustmentPolicy.php';
 require_once __DIR__ . '/../services/PayrollInputs.php';
+require_once __DIR__ . '/../models/UserProfileChangeModel.php';
 
 class EmployeeController
 {
-    private const STATUSES = ['Đang làm việc', 'Thử việc', 'Nghỉ phép'];
-    private const DEFAULT_PASSWORD = '123456';
+    private const STATUSES = ['Nhân viên chính thức', 'Thử việc', 'Đã thôi việc'];
+    /** Không được sửa qua hồ sơ: mã nhân viên, họ tên, email. */
+    private const LOCKED_FIELDS = ['employee_code', 'full_name', 'email'];
 
     /* =====================================================================
      *  API CHO NHÂN VIÊN
@@ -200,47 +202,6 @@ class EmployeeController
     }
 
     /**
-     * POST ?action=employees/create — Thêm nhân viên + hợp đồng.
-     * Mật khẩu mặc định: 123456 (nếu body không gửi "password").
-     */
-    public function store()
-    {
-        if (!require_method('POST') || !require_permission('HR')) {
-            return;
-        }
-
-        // Tài khoản chỉ được tạo khi duyệt hồ sơ hợp đồng (contracts/documents/approve).
-        if (!defined('ALLOW_DIRECT_EMPLOYEE_CREATE') || ALLOW_DIRECT_EMPLOYEE_CREATE !== true) {
-            return json_response(409, null, 'Tạo tài khoản phải thông qua hợp đồng: tải hợp đồng lên ở mục Hợp đồng → Hồ sơ hợp đồng, kiểm tra và duyệt');
-        }
-
-        [$data, $error] = $this->validate(read_json_body());
-        if ($error) {
-            return json_response(422, null, $error);
-        }
-
-        $userModel = new UserModel();
-        if ($userModel->existsCodeOrEmail($data['employee_code'], $data['email'])) {
-            return json_response(409, null, 'Email hoặc mã nhân viên đã tồn tại');
-        }
-
-        try {
-            $userModel->beginTransaction();
-            $id = $userModel->create($data + [
-                'password' => $data['password'] ?? self::DEFAULT_PASSWORD,
-                'role'     => 'EMPLOYEE',
-            ]);
-            (new ContractModel())->createForUser($id, $data);
-            $userModel->commit();
-        } catch (Throwable $e) {
-            $userModel->rollBack();
-            throw $e;
-        }
-
-        json_response(201, $this->formatEmployee($userModel->findWithContract($id)), 'Đã thêm nhân viên');
-    }
-
-    /**
      * GET ?action=employee/payroll-estimate — Lương tạm tính theo tiến trình tháng hiện tại
      * (chấm công, OT, phép, lễ đến hôm nay) + dự kiến cả tháng nếu đi làm đủ các ngày còn lại.
      */
@@ -338,7 +299,8 @@ class EmployeeController
         }
 
         $userModel = new UserModel();
-        if (!$userModel->findById($id)) {
+        $current = $userModel->findById($id);
+        if (!$current) {
             return json_response(404, null, 'Không tìm thấy nhân viên');
         }
 
@@ -347,18 +309,43 @@ class EmployeeController
             return json_response(422, null, 'Thông tin lương chỉ được thay đổi qua điều chỉnh lương kèm lý do');
         }
 
-        [$data, $error] = $this->validate($input, false);
+        [$data, $error] = $this->validate($input);
         if ($error) {
             return json_response(422, null, $error);
+        }
+
+        foreach (self::LOCKED_FIELDS as $field) {
+            if ($data[$field] !== (string) $current[$field]) {
+                return json_response(422, null, 'Mã nhân viên, họ tên và email không được sửa');
+            }
+        }
+
+        // Phòng ban chỉ được chọn trong danh mục có sẵn (bảng departments), không tạo mới từ hồ sơ nhân viên.
+        if ($data['department'] !== (string) $current['department']
+            && !in_array($data['department'], (new BranchModel())->departments(), true)) {
+            return json_response(422, null, 'Phòng ban không có trong danh mục. Chọn một phòng ban hiện có.');
         }
 
         if ($userModel->existsCodeOrEmail($data['employee_code'], $data['email'], $id)) {
             return json_response(409, null, 'Email hoặc mã nhân viên đã tồn tại');
         }
 
+        // Ghi nhật ký từng trường thực sự thay đổi (cùng transaction với việc cập nhật).
+        $changes = [];
+        foreach (UserProfileChangeModel::TRACKED_FIELDS as $field) {
+            $old = (string) ($current[$field] ?? '');
+            $new = (string) ($data[$field] ?? '');
+            if ($old !== $new) {
+                $changes[] = ['field' => $field, 'old_value' => $old, 'new_value' => $new];
+            }
+        }
+
         try {
             $userModel->beginTransaction();
             $userModel->update($id, $data);
+            if ($changes) {
+                (new UserProfileChangeModel())->recordChanges($id, (int) $_SESSION['user_id'], $changes);
+            }
             $userModel->commit();
         } catch (Throwable $e) {
             $userModel->rollBack();
@@ -366,6 +353,34 @@ class EmployeeController
         }
 
         json_response(200, $this->formatEmployee($userModel->findWithContract($id)), 'Đã cập nhật nhân viên');
+    }
+
+    /**
+     * GET ?action=employees/history&id=1 — Lịch sử chỉnh sửa hồ sơ của một nhân viên (HR).
+     */
+    public function history()
+    {
+        if (!require_method('GET') || !require_permission('HR')) {
+            return;
+        }
+
+        $id = $this->idFromQuery();
+        if ($id === null) {
+            return json_response(400, null, 'Thiếu hoặc sai tham số id');
+        }
+
+        $rows = (new UserProfileChangeModel())->forUser($id);
+        $items = array_map(fn ($r) => [
+            'id'              => (int) $r['id'],
+            'field'           => $r['field'],
+            'old_value'       => $r['old_value'],
+            'new_value'       => $r['new_value'],
+            'changed_at'      => $r['changed_at'],
+            'changed_by'      => $r['changed_by'] !== null ? (int) $r['changed_by'] : null,
+            'changed_by_name' => $r['changed_by_name'],
+            'changed_by_code' => $r['changed_by_code'],
+        ], $rows);
+        json_response(200, $items, 'Lấy lịch sử chỉnh sửa thành công');
     }
 
     /**
@@ -408,7 +423,7 @@ class EmployeeController
     /**
      * Kiểm tra dữ liệu gửi lên. Trả về [dữ liệu đã chuẩn hóa, thông báo lỗi | null].
      */
-    private function validate(?array $input, bool $includeContract = true): array
+    private function validate(?array $input): array
     {
         if ($input === null) {
             return [null, 'Dữ liệu JSON không hợp lệ'];
@@ -421,7 +436,7 @@ class EmployeeController
             'email'         => $text('email'),
             'department'    => $text('department'),
             'position'      => $text('position'),
-            'status'        => $text('status') ?: 'Đang làm việc',
+            'status'        => $text('status') ?: 'Nhân viên chính thức',
             'joined_at'     => $text('joined_at') ?: date('Y-m-d'),
         ];
 
@@ -442,25 +457,6 @@ class EmployeeController
         $date = DateTime::createFromFormat('Y-m-d', $data['joined_at']);
         if (!$date || $date->format('Y-m-d') !== $data['joined_at']) {
             return [null, 'joined_at phải có dạng YYYY-MM-DD'];
-        }
-
-        if ($includeContract) {
-            foreach (['base_salary', 'insurance_salary', 'allowance'] as $key) {
-                $value = $input[$key] ?? null;
-                if ($key === 'allowance' && (!is_scalar($value) || trim((string) $value) === '')) {
-                    return [null, 'Phụ cấp lương cố định là bắt buộc; nhập 0 nếu không có'];
-                }
-                $value = $value ?? 0;
-                if (!is_numeric($value) || (float) $value < 0 || (float) $value > 9999999999) {
-                    return [null, "Trường {$key} phải là số không âm"];
-                }
-                $data[$key] = round((float) $value, 2);
-            }
-            $dependents = filter_var($input['dependents_count'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 99]]);
-            if ($dependents === false) {
-                return [null, 'dependents_count phải là số nguyên từ 0 đến 99'];
-            }
-            $data['dependents_count'] = $dependents;
         }
 
         if (isset($input['password']) && $input['password'] !== '') {

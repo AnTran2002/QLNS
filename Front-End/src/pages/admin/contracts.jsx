@@ -1,26 +1,112 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { FileSignature, Loader2, ShieldCheck, Users, Wallet } from "lucide-react";
+import { Eye, FileSignature, Loader2, MoreHorizontal, Pencil, ShieldCheck, Users, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/animate-ui/components/buttons/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/animate-ui/components/radix/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/animate-ui/components/radix/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { EmptyState, ErrorState, FormError, LoadingState, PageHeader, PersonAvatar, SearchField, StatTile } from "@/components/app/kit";
+import { EmployeeStatusBadge, EmptyState, ErrorState, FormError, InfoItem, LoadingState, PageHeader, PersonAvatar, SearchField, StatTile } from "@/components/app/kit";
 import { Count, Money, MoneyShort, Reveal, RevealGroup, SPRING } from "@/components/app/motion";
 import { api } from "@/lib/api";
+import { ROLES } from "@/lib/constants";
 import { useMeta } from "@/hooks/use-meta";
-import { formatDate, formatMoney, formatPeriod } from "@/lib/format";
+import { formatDate, formatMoney, formatPeriod, tenureLabel } from "@/lib/format";
+import { EmployeeFormDialog } from "./employee-form-dialog";
+
+/** Xem chi tiết nhân viên (chỉ đọc) — mở từ menu thao tác của một hợp đồng. */
+function EmployeeDetailDialog({ employee, allowanceItems, onOpenChange, onEdit }) {
+  return (
+    <Dialog open={Boolean(employee)} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
+        {employee && (
+          <>
+            <DialogHeader className="items-center gap-3 px-6 pt-10 pb-6 text-center">
+              <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...SPRING, delay: 0.1 }}>
+                <PersonAvatar name={employee.full_name} seed={employee.employee_code} src={employee.avatar} size="xl" />
+              </motion.div>
+              <div className="space-y-1">
+                <DialogTitle>{employee.full_name}</DialogTitle>
+                <DialogDescription className="text-[15px]">{employee.position} · {employee.department}</DialogDescription>
+              </div>
+              <EmployeeStatusBadge status={employee.status} />
+            </DialogHeader>
+            <div className="space-y-4 px-6 pb-6">
+              <RevealGroup step={60} delay={120}>
+                <dl className="grid grid-cols-2 gap-5 rounded-2xl bg-muted p-5">
+                  <InfoItem label="Mã nhân viên" mono>{employee.employee_code}</InfoItem>
+                  <InfoItem label="Vai trò">{(employee.roles ?? ["EMPLOYEE"]).map((role) => ROLES[role] ?? role).join(" · ")}</InfoItem>
+                  <InfoItem label="Email" className="col-span-2 break-all">{employee.email}</InfoItem>
+                  <InfoItem label="Ngày vào làm">{formatDate(employee.joined_at)}</InfoItem>
+                  <InfoItem label="Thâm niên">{tenureLabel(employee.joined_at)}</InfoItem>
+                </dl>
+                <div className="rounded-2xl bg-muted p-5">
+                  <p className="text-eyebrow">Hợp đồng hiện hành</p>
+                  {employee.contract_id ? (
+                    <dl className="mt-4 grid grid-cols-2 gap-5">
+                      <InfoItem label="Lương cơ bản"><span className="tabular">{formatMoney(employee.base_salary)}</span></InfoItem>
+                      <InfoItem label="Lương đóng BHXH"><span className="tabular">{formatMoney(employee.insurance_salary)}</span></InfoItem>
+                      <InfoItem label="Phụ cấp">
+                    <span className="tabular">{formatMoney(employee.allowance)}</span>
+                    <span className="mt-1 block text-[12px] font-normal text-muted-foreground">{allowanceText(allowanceItems)}</span>
+                  </InfoItem>
+                      <InfoItem label="Người phụ thuộc">{employee.dependents_count}</InfoItem>
+                    </dl>
+                  ) : (
+                    <p className="mt-3 text-[14px] text-muted-foreground">Chưa có hợp đồng.</p>
+                  )}
+                </div>
+                <Button variant="secondary" className="w-full" onClick={() => onEdit(employee)}>
+                  <Pencil /> Sửa hồ sơ
+                </Button>
+              </RevealGroup>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const FIELDS = [
   ["base_salary", "Lương cơ bản (₫)", "100000"],
   ["insurance_salary", "Lương đóng BHXH (₫)", "100000"],
-  ["allowance", "Phụ cấp lương cố định (₫/tháng)", "100000"],
   ["dependents_count", "Số người phụ thuộc", "1"],
 ];
+
+/** Các khoản phụ cấp cố định của nhân viên văn phòng (khớp ContractAllowance::TYPES ở backend). */
+const ALLOWANCE_ITEMS = [
+  { key: "meal", label: "Ăn trưa", hint: "Hỗ trợ bữa ăn trong giờ làm việc" },
+  { key: "transport", label: "Đi lại", hint: "Xăng xe, gửi xe từ nhà đến nơi làm việc" },
+  { key: "phone", label: "Điện thoại / internet", hint: "Cước phục vụ công việc" },
+];
+/** Khoản "khác": chỉ hiện khi hợp đồng cũ có phụ cấp chưa phân loại. */
+const OTHER_ALLOWANCE = { key: "other", label: "Phụ cấp khác", hint: "Khoản cố định khác, chưa phân loại" };
+const ALLOWANCE_KEYS = [...ALLOWANCE_ITEMS, OTHER_ALLOWANCE].map((i) => i.key);
+const sumAllowance = (items) => ALLOWANCE_KEYS.reduce((s, k) => s + (Number(items[k]) || 0), 0);
+
+/** Các khoản có số tiền, kèm nhãn. */
+const allowanceBreakdown = (items = {}) =>
+  [...ALLOWANCE_ITEMS, OTHER_ALLOWANCE]
+    .filter(({ key }) => Number(items?.[key]) > 0)
+    .map(({ key, label }) => ({ key, label, amount: Number(items[key]) }));
+
+/** "Ăn trưa 1.000.000 ₫ · Đi lại 500.000 ₫" hoặc "—" nếu không có khoản nào. */
+const allowanceText = (items) => {
+  const parts = allowanceBreakdown(items);
+  return parts.length ? parts.map((p) => `${p.label} ${formatMoney(p.amount)}`).join(" · ") : "—";
+};
 
 function SalaryAdjustmentForm({ contract, onOpenChange }) {
   const queryClient = useQueryClient();
@@ -31,9 +117,13 @@ function SalaryAdjustmentForm({ contract, onOpenChange }) {
   const [form, setForm] = useState(() => ({
     base_salary: contract.base_salary,
     insurance_salary: contract.insurance_salary,
-    allowance: contract.allowance,
     dependents_count: contract.dependents_count,
   }));
+  // Chi tiết từng khoản phụ cấp (chuỗi để ô nhập gõ tự do).
+  const [items, setItems] = useState(() =>
+    Object.fromEntries(ALLOWANCE_KEYS.map((k) => [k, String(contract.allowance_items?.[k] ?? 0)])),
+  );
+  const showOther = Number(items.other) > 0 || Number(contract.allowance_items?.other ?? 0) > 0;
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const effectiveMonthDate = new Date();
@@ -43,7 +133,7 @@ function SalaryAdjustmentForm({ contract, onOpenChange }) {
   const alreadyScheduled = history.some((adjustment) => adjustment.effective_month === effectiveMonth);
 
   const mutation = useMutation({
-    mutationFn: () => api.createSalaryAdjustment(contract.id, { ...form, reason }),
+    mutationFn: () => api.createSalaryAdjustment(contract.id, { ...form, allowance_items: items, reason }),
     onSuccess: (adjustment) => {
       queryClient.setQueryData(["salary-adjustments", contract.id], (previous = []) => [adjustment, ...previous]);
       toast.success(`Đã ghi nhận điều chỉnh có hiệu lực từ ${formatPeriod(adjustment.effective_month)}`);
@@ -57,15 +147,18 @@ function SalaryAdjustmentForm({ contract, onOpenChange }) {
     if (historyPending || historyError) return setError("Không thể tải lịch sử điều chỉnh; hãy thử lại trước khi ghi nhận.");
     if (alreadyScheduled) return setError("Hợp đồng đã có điều chỉnh cho tháng kế tiếp.");
     for (const [key, label] of FIELDS) {
-      if (key === "allowance" && (form[key] === "" || form[key] == null)) {
-        return setError("Phụ cấp lương cố định bắt buộc nhập (nhập 0 nếu không có)");
-      }
       const n = Number(form[key]);
       if (!Number.isFinite(n) || n < 0) return setError(`${label} phải là số không âm`);
     }
+    for (const { key, label } of [...ALLOWANCE_ITEMS, ...(showOther ? [OTHER_ALLOWANCE] : [])]) {
+      const n = Number(items[key] || 0);
+      if (!Number.isFinite(n) || n < 0) return setError(`Phụ cấp ${label.toLowerCase()} phải là số không âm`);
+    }
     if (!Number.isInteger(Number(form.dependents_count))) return setError("Số người phụ thuộc phải là số nguyên");
     if (reason.trim().length < 10 || reason.trim().length > 500) return setError("Lý do cần cụ thể, từ 10 đến 500 ký tự");
-    if (!FIELDS.some(([key]) => Number(form[key]) !== Number(contract[key]))) {
+    const salaryChanged = FIELDS.some(([key]) => Number(form[key]) !== Number(contract[key]));
+    const allowanceChanged = ALLOWANCE_KEYS.some((k) => Number(items[k] || 0) !== Number(contract.allowance_items?.[k] ?? 0));
+    if (!salaryChanged && !allowanceChanged) {
       return setError("Cần thay đổi ít nhất một thông số lương");
     }
     setError("");
@@ -92,7 +185,6 @@ function SalaryAdjustmentForm({ contract, onOpenChange }) {
               type="number"
               min="0"
               step={step}
-              required={key === "allowance"}
               value={form[key]}
               onChange={(e) => {
                 setError("");
@@ -104,6 +196,33 @@ function SalaryAdjustmentForm({ contract, onOpenChange }) {
           </div>
         ))}
       </div>
+      <section className="space-y-3 rounded-2xl border border-border/70 p-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-eyebrow">Phụ cấp cố định theo khoản</p>
+          <span className="tabular text-[13px] text-muted-foreground">Tổng: {formatMoney(sumAllowance(items))}/tháng</span>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[...ALLOWANCE_ITEMS, ...(showOther ? [OTHER_ALLOWANCE] : [])].map(({ key, label, hint }) => (
+            <div key={key} className="space-y-2">
+              <Label htmlFor={`allowance-${key}`}>{label} (₫/tháng)</Label>
+              <Input
+                id={`allowance-${key}`}
+                type="number"
+                min="0"
+                step="100000"
+                value={items[key]}
+                onChange={(e) => {
+                  setError("");
+                  setItems((it) => ({ ...it, [key]: e.target.value }));
+                }}
+                className="tabular"
+                disabled={alreadyScheduled}
+              />
+              <p className="text-[12px] text-muted-foreground">{hint}. Để trống nếu không có.</p>
+            </div>
+          ))}
+        </div>
+      </section>
       <div className="space-y-2">
         <Label htmlFor="salary-adjustment-reason">Lý do điều chỉnh</Label>
         <Textarea
@@ -150,6 +269,7 @@ function SalaryAdjustmentForm({ contract, onOpenChange }) {
                   <p>Lương cơ bản: {formatMoney(adjustment.previous_base_salary)} → {formatMoney(adjustment.base_salary)}</p>
                   <p>Lương BHXH: {formatMoney(adjustment.previous_insurance_salary)} → {formatMoney(adjustment.insurance_salary)}</p>
                   <p>Phụ cấp: {formatMoney(adjustment.previous_allowance)} → {formatMoney(adjustment.allowance)}</p>
+                  <p className="sm:col-span-2">Chi tiết phụ cấp: {allowanceText(adjustment.previous_allowance_items)} → {allowanceText(adjustment.allowance_items)}</p>
                   <p>Người phụ thuộc: {adjustment.previous_dependents_count} → {adjustment.dependents_count}</p>
                 </div>
                 <p className="text-[12px] text-muted-foreground">Lý do: {adjustment.reason}</p>
@@ -171,10 +291,26 @@ function SalaryAdjustmentForm({ contract, onOpenChange }) {
 
 export default function ContractsPage() {
   const { data: contracts = [], isPending, error, refetch } = useQuery({ queryKey: ["contracts"], queryFn: api.contracts });
+  const { data: employees = [] } = useQuery({ queryKey: ["employees"], queryFn: api.employees });
   const [query, setQuery] = useState("");
   const [adjusting, setAdjusting] = useState(null);
+  const [viewingId, setViewingId] = useState(null); // user_id của nhân viên đang xem chi tiết
+  const [editing, setEditing] = useState(null); // hồ sơ nhân viên đang sửa
+  const [searchParams, setSearchParams] = useSearchParams();
   const rules = useMeta().payroll;
   const insuranceRate = rules?.insurance_rate ?? 0;
+
+  // ?xem=<id> (từ tìm nhanh / trang Phòng ban) → mở chi tiết hợp đồng của nhân viên đó.
+  useEffect(() => {
+    const id = searchParams.get("xem");
+    if (id) {
+      setViewingId(Number(id));
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const employeeById = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  const viewing = viewingId != null ? employeeById.get(viewingId) ?? null : null;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -227,7 +363,7 @@ export default function ContractsPage() {
                   <TableHead className="hidden text-right md:table-cell">Phụ cấp</TableHead>
                   <TableHead className="hidden text-center lg:table-cell">NPT</TableHead>
                   <TableHead className="hidden lg:table-cell">Ngày tạo</TableHead>
-                  <TableHead className="w-14"><span className="sr-only">Điều chỉnh lương</span></TableHead>
+                  <TableHead className="w-14"><span className="sr-only">Thao tác</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -255,13 +391,28 @@ export default function ContractsPage() {
                       </TableCell>
                       <TableCell className="tabular text-right text-foreground">{formatMoney(c.base_salary)}</TableCell>
                       <TableCell className="tabular hidden text-right text-foreground/85 md:table-cell">{formatMoney(c.insurance_salary)}</TableCell>
-                      <TableCell className="tabular hidden text-right text-foreground/85 md:table-cell">{formatMoney(c.allowance)}</TableCell>
+                      <TableCell className="tabular hidden text-right text-foreground/85 md:table-cell">
+                        {formatMoney(c.allowance)}
+                        <span className="block text-[12px] font-normal text-muted-foreground">{allowanceText(c.allowance_items)}</span>
+                      </TableCell>
                       <TableCell className="tabular hidden text-center text-foreground/85 lg:table-cell">{c.dependents_count}</TableCell>
                       <TableCell className="tabular hidden text-foreground/85 lg:table-cell">{formatDate(c.created_at)}</TableCell>
                       <TableCell>
-                        <Button variant="ghost" size="icon-sm" onClick={() => setAdjusting(c)} aria-label={`Điều chỉnh lương của ${c.full_name}`}>
-                          <Wallet />
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon-sm" aria-label={`Thao tác với ${c.full_name}`}>
+                              <MoreHorizontal />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuItem onSelect={() => setViewingId(c.user_id)}><Eye /> Xem chi tiết</DropdownMenuItem>
+                            <DropdownMenuItem disabled={!employeeById.has(c.user_id)} onSelect={() => setEditing(employeeById.get(c.user_id))}>
+                              <Pencil /> Sửa hồ sơ
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={() => setAdjusting(c)}><Wallet /> Điều chỉnh lương</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </TableCell>
                     </motion.tr>
                   ))}
@@ -271,6 +422,14 @@ export default function ContractsPage() {
           </div>
         </Reveal>
       )}
+
+      <EmployeeDetailDialog
+        employee={viewing}
+        allowanceItems={contracts.find((c) => c.user_id === viewingId)?.allowance_items}
+        onOpenChange={(o) => !o && setViewingId(null)}
+        onEdit={(e) => { setViewingId(null); setEditing(e); }}
+      />
+      <EmployeeFormDialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} employee={editing} />
 
       <Dialog open={Boolean(adjusting)} onOpenChange={(o) => !o && setAdjusting(null)}>
         <DialogContent className="sm:max-w-xl">

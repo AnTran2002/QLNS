@@ -41,16 +41,25 @@ const EmployeeTeam = lazy(() => import("@/pages/employee/team"));
 const EmployeeNotifications = lazy(() => import("@/pages/employee/notifications"));
 const EmployeeLeave = lazy(() => import("@/pages/employee/leave"));
 const ContractDocumentsPage = lazy(() => import("@/pages/admin/contract-documents"));
+const HrOverviewPage = lazy(() => import("@/pages/admin/hr-overview"));
+const AccountantOverviewPage = lazy(() => import("@/pages/admin/accountant-overview"));
 
 const HR_NAV = [
   {
     label: "Nhân sự",
     items: [
-      { to: "/nhan-su/ho-so-hop-dong", label: "Hồ sơ hợp đồng", icon: FileStack },
+      { to: "/nhan-su", label: "Tổng quan", icon: LayoutDashboard, end: true },
+      {
+        label: "Hợp đồng & hồ sơ",
+        icon: FileSignature,
+        children: [
+          { to: "/nhan-su/hop-dong", label: "Hợp đồng", icon: FileSignature },
+          { to: "/nhan-su/ho-so-hop-dong", label: "Hồ sơ", icon: FileStack },
+        ],
+      },
       { to: "/nhan-su/nhan-vien", label: "Nhân viên", icon: Users },
       { to: "/nhan-su/phong-ban", label: "Phòng ban", icon: Building2 },
       { to: "/nhan-su/nghi-phep", label: "Nghỉ phép", icon: Plane },
-      { to: "/nhan-su/hop-dong", label: "Hợp đồng", icon: FileSignature },
     ],
   },
 ];
@@ -59,6 +68,7 @@ const ACCOUNTANT_NAV = [
   {
     label: "Tiền lương",
     items: [
+      { to: "/ke-toan", label: "Tổng quan", icon: LayoutDashboard, end: true },
       { to: "/ke-toan/cham-cong", label: "Chấm công & OT", icon: ClipboardList },
       { to: "/ke-toan/bang-luong", label: "Bảng lương", icon: Wallet },
     ],
@@ -135,7 +145,7 @@ export function AppRoutes() {
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
 
       <Route path="/nhan-su" element={<RequireRole role="HR"><AdminShell groups={HR_NAV} title="Nhân sự" subtitle="Quản lý nhân sự" searchLabel="Tìm trang, nhân viên…" /></RequireRole>}>
-        <Route index element={<Navigate to="/nhan-su/nhan-vien" replace />} />
+        <Route index element={<HrOverviewPage />} />
         <Route path="ho-so-hop-dong" element={<ContractDocumentsPage />} />
         <Route path="nhan-vien" element={<EmployeesPage />} />
         <Route path="phong-ban" element={<DepartmentsPage />} />
@@ -144,7 +154,7 @@ export function AppRoutes() {
       </Route>
 
       <Route path="/ke-toan" element={<RequireRole role="ACCOUNTANT"><AdminShell groups={ACCOUNTANT_NAV} title="Kế toán" subtitle="Quản lý tiền lương" searchLabel="Tìm trang…" /></RequireRole>}>
-        <Route index element={<Navigate to="/ke-toan/bang-luong" replace />} />
+        <Route index element={<AccountantOverviewPage />} />
         <Route path="cham-cong" element={<AttendancePage />} />
         <Route path="bang-luong" element={<PayrollPage />} />
       </Route>

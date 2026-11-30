@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../services/ContractSalaryAdjustmentPolicy.php';
+require_once __DIR__ . '/../services/ContractAllowance.php';
 
 class ContractController
 {
@@ -23,6 +24,11 @@ class ContractController
 
         try {
             $contracts = $this->contractModel->getAllWithUser();
+            // Chi tiết phụ cấp từng khoản (JSON trong DB) → mảng số để Front-End hiển thị và sửa.
+            foreach ($contracts as &$row) {
+                $row['allowance_items'] = ContractAllowance::itemsFrom($row['allowance_items'] ?? null, (float) $row['allowance']);
+            }
+            unset($row);
             json_response(200, $contracts, 'Lấy danh sách hợp đồng thành công');
         } catch (Throwable $e) {
             error_log($e->getMessage());

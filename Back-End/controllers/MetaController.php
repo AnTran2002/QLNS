@@ -21,7 +21,7 @@ class MetaController
             'company' => ContractSchema::COMPANY,
             'branches' => array_map(fn ($b) => ['id' => (int) $b['id']] + $b, $m->allActive()),
             'departments' => $m->departments(),
-            'employee_statuses' => $m->enumValues('users', 'status') ?: ['Đang làm việc', 'Thử việc', 'Nghỉ phép'],
+            'employee_statuses' => $m->enumValues('users', 'status') ?: ['Nhân viên chính thức', 'Thử việc', 'Đã thôi việc'],
             'roles' => $m->enumValues('users', 'role'),
             'genders' => ContractSchema::GENDERS,
             'leave_types' => $m->enumValues('leave_requests', 'type'),
