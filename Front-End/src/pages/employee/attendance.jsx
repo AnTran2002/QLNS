@@ -28,6 +28,8 @@ import {
 import { Meter } from "@/components/ui/meter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useEmployeeAttendance, useEmployeeDashboard } from "@/hooks/use-employee-dashboard";
+import { useMeta } from "@/hooks/use-meta";
+import { holidayMap } from "@/lib/hr";
 import { formatNumber, formatPeriod } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -69,7 +71,11 @@ export default function EmployeeAttendance() {
 
   const activeMonth = att.data?.month ?? month;
   const months = useMemo(() => att.data?.months ?? [], [att.data]); // mới nhất trước
-  const cells = useMemo(() => (activeMonth ? buildMonth(activeMonth, att.data?.records ?? []) : []), [activeMonth, att.data]);
+  const { holidays } = useMeta();
+  const cells = useMemo(
+    () => (activeMonth ? buildMonth(activeMonth, att.data?.records ?? [], holidayMap(holidays)) : []),
+    [activeMonth, att.data, holidays],
+  );
   const stats = useMemo(() => summarizeMonth(cells), [cells]);
 
   // Đổi tháng → chọn lại ngày mặc định của tháng đó.

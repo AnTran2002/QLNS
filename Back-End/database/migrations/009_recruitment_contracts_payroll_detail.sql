@@ -55,7 +55,6 @@ INSERT IGNORE INTO `public_holidays` (`holiday_date`, `name`) VALUES
   ('2026-04-27', 'Giỗ Tổ Hùng Vương (nghỉ bù)'),
   ('2026-04-30', 'Ngày Chiến thắng'),
   ('2026-05-01', 'Quốc tế Lao động'),
-  ('2026-09-01', 'Quốc khánh'),
   ('2026-09-02', 'Quốc khánh');
 
 -- ===== Hồ sơ nhân viên: thông tin pháp lý lấy từ hợp đồng =====

@@ -1,8 +1,15 @@
 import { WEEKDAYS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
-/** Ca làm theo `work_schedule` của API; hôm nay nổi bật bằng viền & nền màu nhấn. */
-export function WeekSchedule({ schedule = {}, className }) {
+/** Ngày (YYYY-MM-DD) của thứ thứ `index` (0 = Thứ Hai) trong tuần hiện tại. */
+function isoOfWeekday(index) {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + index);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Ca làm theo `work_schedule` của API; hôm nay nổi bật bằng viền & nền màu nhấn. Ngày nghỉ lễ hiện tên ngày lễ. */
+export function WeekSchedule({ schedule = {}, holidays = {}, className }) {
   const todayIndex = (new Date().getDay() + 6) % 7; // 0 = Thứ Hai
   return (
     <ul className={cn("grid grid-cols-7 gap-1.5", className)}>
@@ -10,6 +17,7 @@ export function WeekSchedule({ schedule = {}, className }) {
         const value = schedule[d.key] ?? "—";
         const off = !/\d/.test(value);
         const today = i === todayIndex;
+        const holiday = holidays[isoOfWeekday(i)];
         const [start, end] = off ? [] : value.split(/\s*-\s*/);
         return (
           <li
@@ -26,7 +34,9 @@ export function WeekSchedule({ schedule = {}, className }) {
             )}
           >
             <span className={cn("text-[12.5px] font-semibold", today && "text-primary")}>{d.short}</span>
-            {off ? (
+            {holiday ? (
+              <span className="text-[11px] leading-tight font-medium text-primary" title={holiday}>{holiday}</span>
+            ) : off ? (
               <span className="text-[11px] leading-tight">Nghỉ</span>
             ) : (
               <span className="text-[11px] leading-tight text-muted-foreground tabular-nums">

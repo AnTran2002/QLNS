@@ -220,10 +220,10 @@ export const api = {
 
   // ---- Chấm công & OT ----
   /** Tạo kỳ lương mới (Tháng/Năm) — month_year dạng "YYYY-MM". */
-  createPayrollPeriod: ({ month_year, standard_days }) =>
+  createPayrollPeriod: ({ month_year }) =>
     callApi("payroll/periods", {
       method: "POST",
-      data: { month_year, standard_days: Number(standard_days) },
+      data: { month_year },
     }).then(toNumbers),
   /** Lưới chấm công của một kỳ: mọi nhân viên + ngày công / giờ OT đã nhập (nếu có). */
   payrollAttendance: (periodId) =>

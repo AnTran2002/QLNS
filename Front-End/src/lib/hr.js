@@ -24,6 +24,11 @@ const SCHEDULE_KEYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "
 const WORKED_ATTENDANCE_STATUSES = new Set(["PRESENT", "LATE", "REMOTE"]);
 
 /** "08:30 - 17:30" → { end: 17*60+30 } (phút trong ngày); null nếu là ngày nghỉ */
+/** Ngày nghỉ lễ từ meta.holidays → { 'YYYY-MM-DD': tên }. */
+export function holidayMap(list = []) {
+  return Object.fromEntries((list ?? []).map((h) => [String(h.holiday_date).slice(0, 10), h.name]));
+}
+
 function parseShift(value) {
   const times = String(value ?? "").match(/\d{1,2}:\d{2}/g);
   if (!times || times.length < 2) return null;
@@ -35,7 +40,7 @@ function parseShift(value) {
  * Lương tạm tính của tháng hiện tại theo ngày chấm công thực tế (tính đến thời điểm `now`).
  * Công thức khớp PayrollEngine: (lương cơ bản / công chuẩn) × ngày công; phụ cấp chia theo cùng tỉ lệ.
  */
-export function monthToDateEarnings({ contract, schedule = {}, period, attendanceRecords = [], joinedAt, now = new Date() }) {
+export function monthToDateEarnings({ contract, schedule = {}, period, attendanceRecords = [], joinedAt, holidays = {}, now = new Date() }) {
   const year = now.getFullYear();
   const month = now.getMonth();
   const monthYear = `${year}-${String(month + 1).padStart(2, "0")}`;
@@ -47,6 +52,8 @@ export function monthToDateEarnings({ contract, schedule = {}, period, attendanc
   let workDaysInMonth = 0;
   for (let d = 1; d <= daysInMonth; d++) {
     const date = new Date(year, month, d);
+    // Ngày nghỉ lễ không tính vào công chuẩn (BLLĐ Điều 112).
+    if (holidays[`${monthYear}-${String(d).padStart(2, "0")}`]) continue;
     const shift = parseShift(schedule[SCHEDULE_KEYS[date.getDay()]]);
     if (!shift) continue;
     workDaysInMonth += 1;

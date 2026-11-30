@@ -76,7 +76,7 @@ class PayrollController
             }
             $workedDaysByUser = $attendanceModel->workedDaysByUserForMonth($period['month_year']);
             $inputs = new PayrollInputs($period['month_year']);
-            $standardDays = (int) $period['standard_days'];
+            $standardDays = (new PayrollModel())->syncStandardDays($period);
             $items = $model->getAttendanceRows($periodId);
             foreach ($items as &$item) {
                 $userId = (int) $item['user_id'];
@@ -801,16 +801,10 @@ class PayrollController
             return json_response(422, null, $monthError);
         }
 
-        $standardDays = filter_var($input['standard_days'] ?? null, FILTER_VALIDATE_INT, [
-            'options' => ['min_range' => 1, 'max_range' => 31],
-        ]);
-        if ($standardDays === false) {
-            return json_response(422, null, 'standard_days phải là số nguyên từ 1 đến 31');
-        }
-
         try {
             $model = new PayrollModel();
-            $periodId = $model->createPeriod($monthYear, $standardDays);
+            // Công chuẩn tự tính từ lịch (thứ 2–6 trừ ngày nghỉ lễ), không nhập tay.
+            $periodId = $model->createPeriod($monthYear, $model->workdaysFor($monthYear));
             json_response(201, $model->getPeriodById($periodId), 'Đã tạo kỳ lương mới');
         } catch (PDOException $e) {
             if ($e->getCode() === '23000') {

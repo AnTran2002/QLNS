@@ -13,6 +13,7 @@ require $services . 'PayrollPeriodPolicy.php';
 require $services . 'PayrollChangePolicy.php';
 require $services . 'ContractSalaryAdjustmentPolicy.php';
 require $services . 'ContractSchema.php';
+require $services . 'PublicHolidays.php';
 require __DIR__ . '/Back-End/controllers/EmployeeController.php';
 
 $passed = 0;
@@ -107,6 +108,16 @@ check('khoản phụ cấp âm bị từ chối', ContractSalaryAdjustmentPolicy
 check('chặn sửa lương qua form hồ sơ', ContractSalaryAdjustmentPolicy::containsCompensationFields(['base_salary' => 21000000]), true);
 check('cho phép cập nhật hồ sơ không có lương', ContractSalaryAdjustmentPolicy::containsCompensationFields(['full_name' => 'Nguyễn Văn An']), false);
 check('đọc nhãn phụ cấp theo mẫu cũ về khoản phụ cấp khác', ContractSchema::labelIndex()[ContractSchema::normalizeLabel('Phụ cấp cố định (VNĐ/tháng)')] ?? null, 'allowance_other');
+check('Tết Nguyên đán 2026 mùng 1 là 17/02/2026', PublicHolidays::lunarToSolar(1, 1, 2026), '2026-02-17');
+check('Tết Nguyên đán 2025 mùng 1 là 29/01/2025', PublicHolidays::lunarToSolar(1, 1, 2025), '2025-01-29');
+check('Giỗ Tổ Hùng Vương 2025 là 07/04/2025', PublicHolidays::lunarToSolar(10, 3, 2025), '2025-04-07');
+check('ngày lễ 2026 có Giỗ Tổ và nghỉ bù Thứ Hai 27/04', PublicHolidays::forYear(2026)['2026-04-27'] ?? null, 'Giỗ Tổ Hùng Vương (nghỉ bù)');
+check('Tết 2026 kéo dài 5 ngày từ 16/02', PublicHolidays::forYear(2026)['2026-02-16'] ?? null, 'Tết Nguyên đán');
+$holidayWork = PayrollEngine::calculateDetailed(['base_salary' => 20000000, 'allowance' => 0, 'actual_days' => 19, 'standard_days' => 20, 'ot_hours' => 8, 'ot_holiday_hours' => 8, 'insurance_salary' => 20000000]);
+check('đi làm ngày lễ: 19 ngày thường + 1 ngày lễ (300%) = 22tr', $holidayWork['gross_salary'], 22000000.0);
+$priorAdj = PayrollEngine::calculateDetailed(['base_salary' => 20000000, 'allowance' => 0, 'actual_days' => 20, 'standard_days' => 20, 'insurance_salary' => 20000000, 'prior_adjustment' => 1000000]);
+check('khoản điều chỉnh kỳ trước cộng vào Gross', $priorAdj['gross_salary'], 21000000.0);
+check('Ngày Văn hóa Việt Nam 24/11 là ngày nghỉ hưởng lương', PublicHolidays::forYear(2026)['2026-11-24'] ?? null, 'Ngày Văn hóa Việt Nam');
 echo "\nPayrollEngine::calculateNetSalary\n";
 // Kỳ 2026: 20tr lương + 2tr phụ cấp, BH 10,5% trên 20tr, không người phụ thuộc
 $r = PayrollEngine::calculateNetSalary(20_000_000, 2_000_000, 22, 22, 0, 1.5, 0, null, 2026);

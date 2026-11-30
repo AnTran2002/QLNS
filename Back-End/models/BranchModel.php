@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../services/PublicHolidays.php';
+
 class BranchModel extends BaseModel
 {
     protected $table = 'branches';
@@ -29,6 +31,8 @@ class BranchModel extends BaseModel
 
     public function holidays(int $year): array
     {
+        // Tự thêm ngày nghỉ lễ theo BLLĐ Điều 112 cho năm được yêu cầu (chỉ thêm dòng còn thiếu).
+        PublicHolidays::ensureYear($this->db, $year);
         $stmt = $this->db->prepare('SELECT holiday_date, name FROM public_holidays WHERE YEAR(holiday_date) = ? ORDER BY holiday_date');
         $stmt->execute([$year]);
         return $stmt->fetchAll();

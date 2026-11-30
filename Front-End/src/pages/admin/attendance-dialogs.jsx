@@ -17,16 +17,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
+import { useMeta } from "@/hooks/use-meta";
+import { holidayMap } from "@/lib/hr";
 import { formatPeriod } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Số ngày làm việc (Thứ 2 – Thứ 6) trong tháng — gợi ý cho "công chuẩn". */
-function weekdaysIn(year, month) {
+/** Ngày làm việc T2–T6 trong tháng, trừ ngày nghỉ lễ (holidays: { 'YYYY-MM-DD': tên }). */
+function weekdaysIn(year, month, holidays = {}) {
   const days = new Date(year, month, 0).getDate();
   let count = 0;
   for (let d = 1; d <= days; d++) {
     const wd = new Date(year, month - 1, d).getDay();
-    if (wd !== 0 && wd !== 6) count += 1;
+    const key = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    if (wd !== 0 && wd !== 6 && !holidays[key]) count += 1;
   }
   return count;
 }
@@ -63,14 +67,16 @@ function CreatePeriodForm({ periods, onCreated, onCancel }) {
   const initial = useMemo(() => suggestNext(periods), [periods]);
   const [year, setYear] = useState(initial.year);
   const [month, setMonth] = useState(initial.month);
-  const [standardDays, setStandardDays] = useState(String(weekdaysIn(initial.year, initial.month)));
-  const [touchedDays, setTouchedDays] = useState(false);
+  // Công chuẩn tự tính theo lịch (T2–T6 trừ ngày nghỉ lễ), không nhập tay.
+  const { holidays } = useMeta();
+  const holidayNames = useMemo(() => holidayMap(holidays), [holidays]);
   const [error, setError] = useState("");
 
   const monthYear = `${year}-${String(month).padStart(2, "0")}`;
   const exists = periods.some((p) => p.month_year === monthYear);
+  const suggested = weekdaysIn(year, month, holidayNames);
   const maxDays = new Date(year, month, 0).getDate();
-  const suggested = weekdaysIn(year, month);
+  const monthHolidays = Object.entries(holidayNames).filter(([date]) => date.startsWith(`${monthYear}-`));
   const now = new Date();
   const thisYear = now.getFullYear();
   const thisMonth = now.getMonth() + 1;
@@ -83,11 +89,10 @@ function CreatePeriodForm({ periods, onCreated, onCancel }) {
     setYear(y);
     setMonth(nextMonth);
     setError("");
-    if (!touchedDays) setStandardDays(String(weekdaysIn(y, nextMonth)));
   };
 
   const mutation = useMutation({
-    mutationFn: () => api.createPayrollPeriod({ month_year: monthYear, standard_days: Number(standardDays) }),
+    mutationFn: () => api.createPayrollPeriod({ month_year: monthYear }),
     onSuccess: (period) => {
       queryClient.invalidateQueries({ queryKey: ["payroll", "periods"] });
       toast.success(`Đã tạo kỳ lương ${formatPeriod(monthYear)}`);
@@ -98,11 +103,6 @@ function CreatePeriodForm({ periods, onCreated, onCancel }) {
 
   const submit = (e) => {
     e.preventDefault();
-    const n = Number(standardDays);
-    if (!Number.isInteger(n) || n < 1 || n > Math.min(31, maxDays)) {
-      setError(`Công chuẩn phải là số nguyên từ 1 đến ${maxDays}.`);
-      return;
-    }
     if (exists) {
       setError(`Kỳ lương ${formatPeriod(monthYear)} đã tồn tại.`);
       return;
@@ -154,36 +154,22 @@ function CreatePeriodForm({ periods, onCreated, onCancel }) {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="standard-days">Số ngày công chuẩn</Label>
-        <div className="relative">
-          <Input
-            id="standard-days"
-            inputMode="numeric"
-            value={standardDays}
-            onChange={(e) => {
-              setTouchedDays(true);
-              setStandardDays(e.target.value.replace(/[^\d]/g, ""));
-              setError("");
-            }}
-            className="pr-16 tabular-nums"
-          />
-          <span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-[13px] text-muted-foreground">ngày</span>
-        </div>
-        <p className="text-[12.5px] text-muted-foreground">
-          Gợi ý: {formatPeriod(monthYear)} có <b className="font-medium text-foreground">{suggested}</b> ngày làm việc (T2–T6), tổng {maxDays} ngày.
-          {touchedDays && Number(standardDays) !== suggested && (
-            <button
-              type="button"
-              className="ml-1 text-primary hover:underline"
-              onClick={() => {
-                setStandardDays(String(suggested));
-                setTouchedDays(false);
-              }}
-            >
-              Dùng {suggested}
-            </button>
+        <Label>Số ngày công chuẩn</Label>
+        <div className="rounded-xl border border-border/70 bg-muted/50 px-4 py-3 text-[13px]">
+          <p className="text-muted-foreground">
+            <b className="font-semibold text-foreground tabular-nums">{suggested}</b> ngày công chuẩn — tự tính theo lịch:
+            thứ Hai đến thứ Sáu, trừ ngày nghỉ lễ (tháng có {maxDays} ngày).
+          </p>
+          {monthHolidays.length > 0 && (
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {monthHolidays.map(([date, name]) => (
+                <li key={date} className="rounded-md bg-primary/10 px-2 py-0.5 text-[12px] text-primary">
+                  {Number(date.slice(8))}/{Number(date.slice(5, 7))} · {name}
+                </li>
+              ))}
+            </ul>
           )}
-        </p>
+        </div>
       </div>
 
       <div className="rounded-xl border border-border/70 bg-muted/50 px-4 py-3 text-[13px]">

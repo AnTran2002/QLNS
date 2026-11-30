@@ -82,7 +82,7 @@ class PayrollPeriodService
             }
             $inputs = new PayrollInputs($period['month_year']);
 
-            $standardDays = (int) $period['standard_days'];
+            $standardDays = $this->payrollModel->syncStandardDays($period);
             if ($standardDays < 1 || $standardDays > 31) {
                 throw new PayrollPeriodException(422, 'Kỳ lương có số ngày công chuẩn không hợp lệ');
             }

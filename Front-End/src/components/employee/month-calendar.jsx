@@ -48,7 +48,7 @@ const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getD
 export const todayKey = () => dateKey(new Date());
 
 /** Ô lịch của tháng `YYYY-MM`, bắt đầu từ Thứ Hai; ô trống ở đầu/cuối là null. */
-export function buildMonth(month, records = []) {
+export function buildMonth(month, records = [], holidays = {}) {
   const [y, m] = month.split("-").map(Number);
   const byDate = Object.fromEntries(records.map((r) => [r.work_date, r]));
   const first = new Date(y, m - 1, 1);
@@ -64,6 +64,7 @@ export function buildMonth(month, records = []) {
       key,
       day: d,
       weekend: weekday >= 5,
+      holiday: holidays[key] ?? null,
       future: key > today,
       today: key === today,
       record: byDate[key] ?? null,
@@ -89,8 +90,9 @@ export function summarizeMonth(cells) {
   }
   const worked = count.PRESENT + count.LATE + count.REMOTE;
   const off = count.LEAVE + count.ABSENT;
-  const standard = days.filter((c) => !c.weekend).length;
-  const elapsed = days.filter((c) => !c.weekend && !c.future).length;
+  // Công chuẩn trừ cuối tuần và ngày nghỉ lễ (khớp công thức bảng lương).
+  const standard = days.filter((c) => !c.weekend && !c.holiday).length;
+  const elapsed = days.filter((c) => !c.weekend && !c.holiday && !c.future).length;
   return {
     count,
     worked,
@@ -128,7 +130,7 @@ export function MonthCalendar({ cells, selected, onSelect, layoutKey = "calendar
           if (!c) return <span key={`e${i}`} aria-hidden="true" />;
           const meta = c.record ? ATTENDANCE_STATUS[c.record.status] : null;
           const isSel = selected === c.key;
-          const label = meta ? meta.label : c.weekend ? "Nghỉ cuối tuần" : c.future ? "Chưa tới" : "Chưa ghi nhận";
+          const label = meta ? meta.label : c.holiday ? `Nghỉ lễ: ${c.holiday}` : c.weekend ? "Nghỉ cuối tuần" : c.future ? "Chưa tới" : "Chưa ghi nhận";
           return (
             <button
               key={c.key}
@@ -141,9 +143,11 @@ export function MonthCalendar({ cells, selected, onSelect, layoutKey = "calendar
               className={cn(
                 "group/day relative flex aspect-square min-w-0 flex-col items-center justify-center gap-1 rounded-lg border text-center outline-none sm:aspect-auto sm:h-[76px] sm:items-start sm:justify-between sm:p-2 sm:text-left",
                 "transition-[border-color,background-color,color] duration-300 focus-visible:ring-2 focus-visible:ring-ring",
-                c.weekend || c.future
-                  ? "border-transparent bg-muted/30 text-muted-foreground"
-                  : "border-border/70 bg-card hover:border-foreground/25",
+                c.holiday && !meta
+                  ? "border-primary/30 bg-primary/[0.07] text-foreground"
+                  : c.weekend || c.future
+                    ? "border-transparent bg-muted/30 text-muted-foreground"
+                    : "border-border/70 bg-card hover:border-foreground/25",
                 isSel && "text-background hover:border-transparent",
               )}
             >
@@ -205,11 +209,12 @@ export function MonthCalendar({ cells, selected, onSelect, layoutKey = "calendar
               ) : (
                 <span
                   className={cn(
-                    "relative z-10 hidden text-[10.5px] leading-tight sm:block",
+                    "relative z-10 hidden truncate text-[10.5px] leading-tight sm:block",
+                    c.holiday && !isSel && "font-medium text-primary",
                     isSel ? "text-background/70" : "text-muted-foreground/70",
                   )}
                 >
-                  {c.weekend ? "Nghỉ tuần" : c.future ? "" : "—"}
+                  {c.holiday ?? (c.weekend ? "Nghỉ tuần" : c.future ? "" : "—")}
                 </span>
               )}
             </button>

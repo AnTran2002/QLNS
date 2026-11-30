@@ -405,7 +405,7 @@ CREATE TABLE `public_holidays` (
 
 LOCK TABLES `public_holidays` WRITE;
 /*!40000 ALTER TABLE `public_holidays` DISABLE KEYS */;
-INSERT INTO `public_holidays` VALUES ('2026-01-01','Tết Dương lịch'),('2026-02-16','Tết Nguyên đán'),('2026-02-17','Tết Nguyên đán'),('2026-02-18','Tết Nguyên đán'),('2026-02-19','Tết Nguyên đán'),('2026-02-20','Tết Nguyên đán'),('2026-04-27','Giỗ Tổ Hùng Vương (nghỉ bù)'),('2026-04-30','Ngày Chiến thắng'),('2026-05-01','Quốc tế Lao động'),('2026-09-01','Quốc khánh'),('2026-09-02','Quốc khánh');
+INSERT INTO `public_holidays` VALUES ('2026-01-01','Tết Dương lịch'),('2026-02-16','Tết Nguyên đán'),('2026-02-17','Tết Nguyên đán'),('2026-02-18','Tết Nguyên đán'),('2026-02-19','Tết Nguyên đán'),('2026-02-20','Tết Nguyên đán'),('2026-04-27','Giỗ Tổ Hùng Vương (nghỉ bù)'),('2026-04-30','Ngày Chiến thắng'),('2026-05-01','Quốc tế Lao động'),('2026-09-02','Quốc khánh');
 /*!40000 ALTER TABLE `public_holidays` ENABLE KEYS */;
 UNLOCK TABLES;
 

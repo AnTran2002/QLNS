@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/PayrollEngine.php';
+require_once __DIR__ . '/PublicHolidays.php';
 require_once __DIR__ . '/../models/BaseModel.php';
 
 /**
@@ -18,6 +19,8 @@ class PayrollInputs extends BaseModel
     private array $attendance = [];
     private array $leave = [];
     private array $profiles = [];
+    /** Chênh lệch từ kỳ đã chi trả trước đó được cộng vào kỳ này: [user_id => tổng gross]. */
+    private array $adjustments = [];
 
     public function __construct(string $month, ?string $throughDate = null)
     {
@@ -68,18 +71,24 @@ class PayrollInputs extends BaseModel
             }
         }
 
+        // Ngày nghỉ lễ đã đi làm (thứ 2–6): không tính là công thường mà được trả 300% (làm thêm ngày lễ, Điều 98 & 112),
+        // nên tự cộng 8 giờ OT ngày lễ cho mỗi ngày và bớt khỏi ngày công thường.
+        $workedHolidayDays = count(array_filter(array_keys($workedHolidays), fn ($d) => self::isWeekday((string) $d)));
+        $autoHolidayHours = $workedHolidayDays * PayrollConfig::STANDARD_HOURS_PER_DAY;
+
         return PayrollEngine::calculateDetailed([
             'base_salary' => (float) $row['base_salary'],
             'allowance' => (float) $row['allowance'],
             'insurance_salary' => (float) $row['insurance_salary'],
             'dependents' => (int) $row['dependents_count'],
             'standard_days' => $standardDays,
-            'actual_days' => $this->actualDays($userId) + $projectDays,
+            'actual_days' => $this->actualDays($userId) - $workedHolidayDays + $projectDays,
             'paid_leave_days' => (float) (($leave['ANNUAL'] ?? 0) + ($leave['OTHER'] ?? 0)),
             'holiday_days' => $holidayDays,
-            'ot_hours' => $otHours,
+            'prior_adjustment' => (float) ($this->adjustments[$userId] ?? 0),
+            'ot_hours' => $otHours + $autoHolidayHours,
             'ot_weekend_hours' => $otWeekend,
-            'ot_holiday_hours' => $otHoliday,
+            'ot_holiday_hours' => $otHoliday + $autoHolidayHours,
             'tax_year' => (int) substr($this->month, 0, 4),
             'region' => $profile['region'] ?? 'I',
             'salary_rate' => $this->salaryRate($profile),
@@ -139,6 +148,10 @@ class PayrollInputs extends BaseModel
     private function load(string $start, string $end): void
     {
         if ($this->tableExists('public_holidays')) {
+            // Bảo đảm có ngày nghỉ lễ của các năm trong khoảng tính (Điều 112 BLLĐ 2019).
+            foreach (array_unique([(int) substr($start, 0, 4), (int) substr($end, 0, 4)]) as $year) {
+                PublicHolidays::ensureYear($this->db, $year);
+            }
             $stmt = $this->db->prepare('SELECT holiday_date, name FROM public_holidays WHERE holiday_date BETWEEN :s AND :e');
             $stmt->execute(['s' => $start, 'e' => $end]);
             foreach ($stmt->fetchAll() as $h) {
@@ -218,6 +231,20 @@ class PayrollInputs extends BaseModel
                 if (!isset($leaveRequestDates[$uid][$iso])) {
                     $this->leave[$uid]['ANNUAL'] = ($this->leave[$uid]['ANNUAL'] ?? 0) + 1;
                 }
+            }
+        }
+
+        if ($this->tableExists('payroll_adjustments')) {
+            $stmt = $this->db->prepare(
+                'SELECT a.user_id, SUM(a.gross_amount) AS total
+                 FROM payroll_adjustments a
+                 JOIN payroll_periods p ON p.id = a.target_period_id
+                 WHERE p.month_year = :m
+                 GROUP BY a.user_id'
+            );
+            $stmt->execute(['m' => $this->month]);
+            foreach ($stmt->fetchAll() as $r) {
+                $this->adjustments[(int) $r['user_id']] = (float) $r['total'];
             }
         }
 

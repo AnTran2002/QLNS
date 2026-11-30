@@ -62,6 +62,8 @@ class PayrollEngine
         }
         $paidLeaveDays = max(0.0, (float) ($in['paid_leave_days'] ?? 0));
         $holidayDays = max(0.0, (float) ($in['holiday_days'] ?? 0));
+        // Khoản điều chỉnh chênh lệch của kỳ đã chi trả trước đó (có thể âm).
+        $priorAdjustment = (float) ($in['prior_adjustment'] ?? 0);
 
         // ---- 1. Lương theo ngày công ----
         $effectiveBase = $baseSalary * $salaryRate;
@@ -114,7 +116,7 @@ class PayrollEngine
         }
 
         // ---- 2 + tổng Gross ----
-        $grossSalary = $proRatedBaseSalary + $allowance + $otPay;
+        $grossSalary = $proRatedBaseSalary + $allowance + $otPay + $priorAdjustment;
 
         // ---- 4. Bảo hiểm bắt buộc ----
         $siCap = PayrollConfig::socialInsuranceCap();
@@ -211,6 +213,16 @@ class PayrollEngine
                 'quantity' => 1,
                 'unit_rate' => round($allowance, 2),
                 'amount' => round($allowance, 2),
+            ];
+        }
+        if ($priorAdjustment != 0.0) {
+            $earnings[] = [
+                'key' => 'prior_adjustment',
+                'label' => 'Điều chỉnh chênh lệch kỳ trước',
+                'formula' => 'Theo biên bản điều chỉnh của kỳ trước',
+                'quantity' => 1,
+                'unit_rate' => round($priorAdjustment, 2),
+                'amount' => round($priorAdjustment, 2),
             ];
         }
         $earnings = array_merge($earnings, $otLines);

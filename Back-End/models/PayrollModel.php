@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/BaseModel.php';
 require_once __DIR__ . '/SalaryAdjustmentSql.php';
+require_once __DIR__ . '/../services/PublicHolidays.php';
 
 class PayrollModel extends BaseModel {
     protected $table = 'payroll_items';
@@ -460,6 +461,26 @@ class PayrollModel extends BaseModel {
         $stmt->execute(['period_id' => $periodId]);
         $period = $stmt->fetch(PDO::FETCH_ASSOC);
         return $period ?: null;
+    }
+
+    /** Công chuẩn của một tháng (YYYY-MM) theo lịch: thứ 2–6 trừ ngày nghỉ lễ. */
+    public function workdaysFor(string $monthYear): int
+    {
+        return PublicHolidays::workdaysInMonth($this->db, $monthYear);
+    }
+
+    /**
+     * Công chuẩn của kỳ theo lịch (thứ 2–6 trừ ngày nghỉ lễ). Ghi lại vào kỳ khi khác số đang lưu
+     * để bảng lương luôn tính theo đúng lịch sau khi có ngày lễ mới.
+     */
+    public function syncStandardDays(array $period): int
+    {
+        $days = PublicHolidays::workdaysInMonth($this->db, $period['month_year']);
+        if ((int) $period['standard_days'] !== $days) {
+            $stmt = $this->db->prepare('UPDATE payroll_periods SET standard_days = :days WHERE id = :id');
+            $stmt->execute(['days' => $days, 'id' => $period['id']]);
+        }
+        return $days;
     }
 
     /** Đánh dấu đã chi trả: chỉ khi kỳ đang LOCKED (migration 015 lưu người và thời điểm xác nhận). */

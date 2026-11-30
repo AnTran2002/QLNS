@@ -40,7 +40,8 @@ class PayrollRunService
                 throw new PayrollRunException(409, 'Chỉ được chạy lương cho kỳ đang ở trạng thái DRAFT');
             }
 
-            $standardDays = (int) $period['standard_days'];
+            // Công chuẩn theo lịch (trừ ngày nghỉ lễ), không dùng số nhập tay.
+            $standardDays = $this->payrollModel->syncStandardDays($period);
             if ($standardDays < 1 || $standardDays > 31) {
                 throw new PayrollRunException(422, 'Kỳ lương có số ngày công chuẩn không hợp lệ');
             }

@@ -12,7 +12,8 @@ import { todayShift, WeekSchedule } from "@/components/app/week-schedule";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Meter } from "@/components/ui/meter";
 import { useEmployeeAttendance, useEmployeeDashboard } from "@/hooks/use-employee-dashboard";
-import { monthToDateEarnings } from "@/lib/hr";
+import { holidayMap, monthToDateEarnings } from "@/lib/hr";
+import { useMeta } from "@/hooks/use-meta";
 import { formatMoney, formatNumber, formatPeriod, givenName, greeting, tenureLabel } from "@/lib/format";
 import { PayslipDialog } from "./payslip-dialog";
 
@@ -118,6 +119,7 @@ export default function EmployeeOverview() {
   const { data, isPending, error, refetch } = useEmployeeDashboard();
   const [payslip, setPayslip] = useState(null);
   const now = useNow();
+  const { holidays } = useMeta();
   const attendanceMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const attendance = useEmployeeAttendance(attendanceMonth);
 
@@ -130,7 +132,7 @@ export default function EmployeeOverview() {
   const [latest, previous] = history;
   const attendanceAvailable = attendance.data?.available !== false;
   const mtd = attendanceAvailable
-    ? monthToDateEarnings({ contract, schedule, period, attendanceRecords: attendance.data?.records ?? [], joinedAt: user.joined_at, now })
+    ? monthToDateEarnings({ contract, schedule, period, attendanceRecords: attendance.data?.records ?? [], joinedAt: user.joined_at, holidays: holidayMap(holidays), now })
     : null;
   const shift = todayShift(schedule);
   const attendancePct = latest?.standard_days ? (latest.actual_days / latest.standard_days) * 100 : 0;
@@ -261,7 +263,7 @@ export default function EmployeeOverview() {
               </CardAction>
             </CardHeader>
             <CardContent>
-              <WeekSchedule schedule={schedule} />
+              <WeekSchedule schedule={schedule} holidays={holidayMap(holidays)} />
             </CardContent>
             {period && (
               <CardFooter className="text-[12.5px] text-muted-foreground">
