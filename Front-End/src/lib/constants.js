@@ -3,8 +3,7 @@
  * KHÔNG khai báo ở đây — đọc từ CSDL qua useMeta() (?action=meta).
  */
 
-/** Khớp ENUM `users.role` */
-export const ROLES = { ADMIN: "Quản trị viên", EMPLOYEE: "Nhân viên" };
+export const ROLES = { EMPLOYEE: "Nhân viên", HR: "Nhân sự", ACCOUNTANT: "Kế toán" };
 
 /** Khớp ENUM `payroll_periods.status` */
 export const PERIOD_STATUS = {

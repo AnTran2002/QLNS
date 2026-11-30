@@ -144,7 +144,7 @@ export default function EmployeeProfile() {
                 </Field>
                 <Field label="Địa chỉ thường trú">{user.address || null}</Field>
                 <Field label="Mã số thuế cá nhân" mono>{user.tax_code || null}</Field>
-                <Field label="Vai trò">{ROLES[user.role] ?? user.role}</Field>
+                <Field label="Vai trò">{(user.roles ?? ["EMPLOYEE"]).map((role) => ROLES[role] ?? role).join(" · ")}</Field>
                 <Field label="Chi nhánh">{user.branch_name || null}</Field>
                 <Field label="Phòng ban">{user.department}</Field>
                 <Field label="Chức danh">{user.position || null}</Field>

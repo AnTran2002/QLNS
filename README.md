@@ -10,9 +10,9 @@ QLNS/
 │   ├── controllers/    Auth · Employee · Contract · ContractDocument · Meta · Payroll · Profile · Leave · Home
 │   ├── models/         User · Contract · ContractDocument · Branch · SalaryAdjustment · Payroll · AttendanceRecord · LeaveRequest
 │   ├── services/       PayrollEngine · PayrollConfig · PayrollInputs · Contract{Schema,Template,Reader,Validator,Intake} · PayrollPeriodPolicy · ContractSalaryAdjustmentPolicy · LeavePolicy · Attendance · Payslip · Xlsx…
-│   └── database/       migrations/001…010, seed_passwords.php, backfill_payroll_breakdown.php
+│   └── database/       migrations/001…012, seed_passwords.php, backfill_payroll_breakdown.php
 ├── test-backend.php    Kiểm thử PHP thuần (nghỉ phép, kỳ lương và tính lương/thuế), không cần CSDL
-├── QLNS-Database.sql   Dump đầy đủ database `qlns` (đã gồm migration 001–009, 12 tài khoản, chấm công, lương T1–T11/2026)
+├── QLNS-Database.sql   Dump database `qlns` với quyền HR/Kế toán, 12 tài khoản, chấm công và lương mẫu
 ├── HUONG_DAN_KET_NOI_API.md   Hướng dẫn chi tiết kết nối API
 └── TAI_KHOAN_DANG_NHAP.md     Tài khoản mẫu
 ```
@@ -42,7 +42,7 @@ QLNS/
 Sau khi rà các chức năng một hệ thống HR cần có, phần **đơn nghỉ phép** còn thiếu nên đã được bổ sung đủ từ CSDL tới giao diện:
 
 - **Nhân viên** (`/nhan-vien/nghi-phep`): xem quỹ phép năm (tổng / đã nghỉ / đang chờ / còn lại), tạo đơn (phép năm, nghỉ ốm, không lương, việc riêng có lương) với xem trước số ngày làm việc và phép còn lại, huỷ đơn đang chờ.
-- **Quản trị** (`/admin/nghi-phep`): thống kê (chờ duyệt, đang nghỉ hôm nay, số ngày đã duyệt trong năm, đã từ chối), lọc theo trạng thái, tìm kiếm, **duyệt** hoặc **từ chối** (bắt buộc ghi lý do).
+- **Nhân sự** (`/nhan-su/nghi-phep`): thống kê (chờ duyệt, đang nghỉ hôm nay, số ngày đã duyệt trong năm, đã từ chối), lọc theo trạng thái, tìm kiếm, **duyệt** hoặc **từ chối** (bắt buộc ghi lý do).
 - **Đơn được duyệt tự ghi trạng thái `LEAVE`** vào `attendance_records` → hiện ngay trên lịch chấm công tháng của nhân viên.
 - **Quy tắc nghiệp vụ** (`Back-End/services/LeavePolicy.php`, hàm thuần, có kiểm thử):
   - 12 ngày phép năm; năm đầu tính theo tỉ lệ số tháng làm việc; +1 ngày cho mỗi 5 năm thâm niên.
@@ -51,9 +51,18 @@ Sau khi rà các chức năng một hệ thống HR cần có, phần **đơn ng
   - Chặn đơn trùng ngày với đơn đang chờ / đã duyệt; chặn vượt quỹ phép (tính cả đơn đang chờ).
   - Duyệt / từ chối chạy trong transaction và chỉ áp dụng cho đơn `PENDING` (không duyệt 2 lần).
 - **Tệp mới:** `migrations/005_leave_requests.sql` (đã gộp vào `QLNS-Database.sql`), `LeavePolicy.php`, `LeaveRequestModel.php`, `LeaveController.php`, `Front-End/src/lib/leave.js`, `pages/employee/leave.jsx`, `pages/admin/leave.jsx`, `components/ui/textarea.jsx`.
-- **API:** `GET/POST employee/leave`, `POST employee/leave/cancel&id=`, `GET leave/requests[&status=]` (ADMIN), `POST leave/review&id=` (ADMIN).
+- **API:** `GET/POST employee/leave`, `POST employee/leave/cancel&id=`, `GET leave/requests[&status=]` (HR), `POST leave/review&id=` (HR).
 
-### 1.3 Lọc gọn code Front-End (không mất tính năng)
+### 1.3 Quyền nghiệp vụ và chuyển khu vực
+
+- Mọi tài khoản đều là nhân viên và giữ nguyên cổng cá nhân `/nhan-vien`.
+- Quyền HR quản lý hồ sơ, nhân viên, hợp đồng và nghỉ phép trong `/nhan-su`.
+- Quyền ACCOUNTANT quản lý OT, kỳ lương, phát hành phiếu và thanh toán trong `/ke-toan`.
+- Nhân viên được cấp quyền nghiệp vụ có nút chuyển khu vực; đổi khu vực không đổi tài khoản hay dữ liệu cá nhân.
+- Backend kiểm tra quyền HR/ACCOUNTANT riêng ở từng API; không còn role ADMIN toàn quyền.
+- Migration `012_functional_roles.sql` chuyển tài khoản ADMIN cũ sang HR, cấp quyền Kế toán cho phòng ban Kế toán và tạo bảng `user_roles`.
+
+### 1.4 Lọc gọn code Front-End (không mất tính năng)
 
 - Xoá **23 tệp trùng lặp** dạng `* 2.jsx` / `index 2.css` (bản sao do Finder/iCloud tạo).
 - Xoá component không còn được dùng: `app-shell.jsx`, `popover`, `switch`, `counting-number`, `sliding-number` (cả bản `components` lẫn `primitives`).
@@ -62,14 +71,14 @@ Sau khi rà các chức năng một hệ thống HR cần có, phần **đơn ng
 - Định dạng lại 4 tệp dài bằng Prettier (`Front-End/.prettierrc.json`).
 - Kết quả: **−~5.000 dòng**, `npm run build` vẫn thành công, toàn bộ kiểm thử vẫn đạt.
 
-### 1.4 Back-End.
+### 1.5 Back-End.
 
 - `BaseModel` nay dùng `DB_PORT` khi kết nối (trước đây bỏ qua → MAMP cổng 8889 không kết nối được nếu không có socket).
 - Endpoint mới: chấm công theo ngày (`employee/attendance`), ảnh đại diện (`profile/avatar`), nghỉ phép (mục 1.2).
 
 - Dữ liệu lương mẫu: thêm kỳ **T1 → T9/2026** (đã chi trả) cho mọi nhân viên, lương tăng dần sau mỗi tháng (tổng thực nhận T1 ≈ 70,8 tr → T10 ≈ 93,4 tr), tính bằng chính `PayrollEngine`. Có trong `QLNS-Database.sql` và `database/seed_additional_demo_data.sql` (chạy lại nhiều lần không bị trùng).
 
-### 1.5 Kiểm thử (gộp vào mã chính, bỏ thư mục `tests/`)
+### 1.6 Kiểm thử (gộp vào mã chính, bỏ thư mục `tests/`)
 
 ```
 Front-End/src/test-setup.js      jest-dom + polyfill matchMedia/ResizeObserver/IntersectionObserver
@@ -82,17 +91,17 @@ Cấu hình Vitest nằm ngay trong `Front-End/vite.config.js` (khối `test`). 
 
 Kết quả lần chạy gần nhất: **Back-End 60/60** (bao gồm các biên biểu thuế, giảm trừ và OT miễn thuế).
 
-### 1.6 Chạy trên nhiều máy (Windows + macOS) a
+### 1.7 Chạy trên nhiều máy (Windows + macOS) a
 
 - Front-End dùng Vite proxy tới `http://localhost:8000` theo mặc định. Nếu đổi địa chỉ backend, cập nhật `BACKEND_URL` trong `Front-End/.env`.
 - `package-lock.json` tạo trên macOS thiếu binary native cho Windows (rolldown, lightningcss, tailwind oxide) → đã đưa mọi lock file vào `.gitignore`; mỗi máy tự `npm install`.
 - `.gitignore` còn bỏ qua cache Vite, `coverage/`, tệp rác của Windows/macOS (`Thumbs.db`, `desktop.ini`, `._*`, `.DS_Store`) và các tệp bí mật (`env.php`, `.env`).
 
-### 1.7 Hồ sơ hợp đồng, lương tạm tính, hướng dẫn lần đầu
+### 1.8 Hồ sơ hợp đồng, lương tạm tính, hướng dẫn lần đầu
 
 Mọi danh mục (chi nhánh, phòng ban, loại hợp đồng, lương tối thiểu vùng, biểu thuế, ngày lễ) lấy từ API `?action=meta` — Front-End không giữ dữ liệu cứng.
 
-- **Hồ sơ hợp đồng** — `/admin/ho-so-hop-dong`: nhân sự tải mẫu `.docx`, tải lên hợp đồng đã điền + bản scan có chữ ký. Hệ thống đọc file, lưu dữ liệu vào MySQL, **cảnh báo ô còn thiếu** và **từ chối nội dung trái luật** (lương dưới tối thiểu vùng, thử việc quá hạn/lương thử việc < 85%, giờ làm > 48h/tuần, phép năm < 12 ngày…, kèm điều luật). Tài khoản nhân viên **chỉ được tạo khi HR duyệt hợp đồng** đủ thông tin và có bản scan.
+- **Hồ sơ hợp đồng** — `/nhan-su/ho-so-hop-dong`: nhân sự tải mẫu `.docx`, tải lên hợp đồng đã điền + bản scan có chữ ký. Hệ thống đọc file, lưu dữ liệu vào MySQL, **cảnh báo ô còn thiếu** và **từ chối nội dung trái luật** (lương dưới tối thiểu vùng, thử việc quá hạn/lương thử việc < 85%, giờ làm > 48h/tuần, phép năm < 12 ngày…, kèm điều luật). Tài khoản nhân viên **chỉ được tạo khi HR duyệt hợp đồng** đủ thông tin và có bản scan.
 - **Lương tạm tính** — thẻ trên trang Tổng quan của nhân viên (`?action=employee/payroll-estimate`): lương đến hôm nay theo ngày công đã chấm + dự kiến cuối tháng, bảo hiểm từng loại, thuế TNCN theo bậc; nút "Xem cách tính" mở công thức chi tiết. Phiếu lương kỳ đã tính có bảng chi tiết (OT theo hệ số, BHXH/BHYT/BHTN, giảm trừ, thuế từng bậc, phần công ty đóng).
 - **Hướng dẫn lần đầu** — nhân viên đăng nhập lần đầu được dẫn qua 7 bước; xem lại trong menu tài khoản → "Xem lại hướng dẫn".
 - Chức năng tuyển dụng (trang ứng tuyển công khai, link hợp đồng cho ứng viên, EmailJS) đã bỏ — `migrations/010_remove_recruitment.sql` xoá bảng `job_applications` khỏi database cũ.
@@ -116,6 +125,8 @@ mysql -u root -p qlns < Back-End/database/migrations/007_recalculate_pit_2026.sq
 mysql -u root -p qlns < Back-End/database/migrations/008_payroll_change_audit.sql
 mysql -u root -p qlns < Back-End/database/migrations/009_recruitment_contracts_payroll_detail.sql
 mysql -u root -p qlns < Back-End/database/migrations/010_remove_recruitment.sql
+mysql -u root -p qlns < Back-End/database/migrations/011_notifications.sql
+mysql -u root -p qlns < Back-End/database/migrations/012_functional_roles.sql
 php Back-End/database/backfill_payroll_breakdown.php   # ghi chi tiết phiếu lương cho các kỳ cũ
 
 # 2. Back-End

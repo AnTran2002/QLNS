@@ -11,7 +11,7 @@ class UserModel extends BaseModel
         u.department, u.position, u.status,
         COALESCE(u.joined_at, DATE(u.created_at)) AS joined_at, u.created_at";
 
-    /** Thông tin cá nhân lấy từ hợp đồng (migration 009) — chỉ trả cho chính chủ và quản trị. */
+    /** Thông tin cá nhân lấy từ hợp đồng (migration 009) — chỉ trả cho chính chủ và HR. */
     private const PROFILE_COLUMNS = ", u.phone, u.date_of_birth, u.gender, u.national_id, u.national_id_issued_date,
         u.national_id_issued_place, u.address, u.tax_code, u.branch_id, u.tutorial_completed_at,
         (SELECT b.name FROM branches b WHERE b.id = u.branch_id) AS branch_name";
@@ -142,8 +142,31 @@ class UserModel extends BaseModel
         return $stmt->fetch();
     }
 
+    /** Các khu vực nghiệp vụ được cấp thêm; mọi tài khoản đều là nhân viên. */
+    public function getAccessRoles(int $id): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT role_key FROM user_roles WHERE user_id = :user_id ORDER BY role_key"
+        );
+        $stmt->execute(['user_id' => $id]);
+        return array_merge(['EMPLOYEE'], array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'role_key'));
+    }
+
+    public function hasAccessRole(int $id, string $role): bool
+    {
+        if (!in_array($role, ['HR', 'ACCOUNTANT'], true)) {
+            return false;
+        }
+
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM user_roles WHERE user_id = :user_id AND role_key = :role_key LIMIT 1"
+        );
+        $stmt->execute(['user_id' => $id, 'role_key' => $role]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     /**
-     * Lấy tất cả users (cho admin)
+     * Lấy tất cả users (cho HR)
      */
     public function getAll()
     {
@@ -157,6 +180,8 @@ class UserModel extends BaseModel
     public function getAllWithContract()
     {
         $sql = "SELECT " . $this->privateColumns() . ",
+                       (SELECT COALESCE(JSON_ARRAYAGG(ur.role_key), JSON_ARRAY())
+                        FROM user_roles ur WHERE ur.user_id = u.id) AS access_roles,
                        c.id AS contract_id, c.contract_number, c.contract_type, c.start_date, c.end_date, " . SalaryAdjustmentSql::selectedFields() . "
                 FROM {$this->table} u
                 LEFT JOIN contracts c ON c.id = (
@@ -178,6 +203,8 @@ class UserModel extends BaseModel
     public function findWithContract($id)
     {
         $sql = "SELECT " . $this->privateColumns() . ",
+                       (SELECT COALESCE(JSON_ARRAYAGG(ur.role_key), JSON_ARRAY())
+                        FROM user_roles ur WHERE ur.user_id = u.id) AS access_roles,
                        c.id AS contract_id, c.contract_number, c.contract_type, c.start_date, c.end_date, " . SalaryAdjustmentSql::selectedFields() . "
                 FROM {$this->table} u
                 LEFT JOIN contracts c ON c.id = (

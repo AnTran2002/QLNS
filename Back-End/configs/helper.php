@@ -68,17 +68,29 @@ if (!function_exists('require_method')) {
 }
 
 /**
- * Kiểm tra đăng nhập (và vai trò nếu truyền vào).
- * Trả về false (và đã trả lỗi 401/403) nếu không đủ quyền.
+ * Kiểm tra đăng nhập. Quyền nghiệp vụ được kiểm tra riêng bằng require_permission().
  */
 if (!function_exists('require_auth')) {
-    function require_auth(?string $role = null): bool
+    function require_auth(): bool
     {
         if (!isset($_SESSION['user_id'])) {
             json_response(401, null, 'Chưa đăng nhập');
             return false;
         }
-        if ($role !== null && ($_SESSION['role'] ?? null) !== $role) {
+        return true;
+    }
+}
+
+if (!function_exists('require_permission')) {
+    function require_permission(string $permission): bool
+    {
+        if (!require_auth()) {
+            return false;
+        }
+
+        if (!in_array($permission, ['HR', 'ACCOUNTANT'], true)
+            || !(new UserModel())->hasAccessRole((int) $_SESSION['user_id'], $permission)
+        ) {
             json_response(403, null, 'Không có quyền truy cập');
             return false;
         }

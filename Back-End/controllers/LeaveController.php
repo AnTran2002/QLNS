@@ -92,10 +92,10 @@ class LeaveController
         json_response(200, $this->present($model->find((int) $request['id'])), 'Đã huỷ đơn nghỉ');
     }
 
-    /** GET ?action=leave/requests[&status=PENDING] — mọi đơn (ADMIN). */
+    /** GET ?action=leave/requests[&status=PENDING] — mọi đơn (HR). */
     public function index()
     {
-        if (!require_auth('ADMIN')) {
+        if (!require_permission('HR')) {
             return;
         }
         $model = new LeaveRequestModel();
@@ -112,10 +112,10 @@ class LeaveController
         ], 'Lấy danh sách đơn nghỉ thành công');
     }
 
-    /** POST ?action=leave/review&id= — body { decision: APPROVED|REJECTED, note? } (ADMIN). */
+    /** POST ?action=leave/review&id= — body { decision: APPROVED|REJECTED, note? } (HR). */
     public function review()
     {
-        if (!require_method('POST') || !require_auth('ADMIN')) {
+        if (!require_method('POST') || !require_permission('HR')) {
             return;
         }
         $input    = read_json_body() ?? [];

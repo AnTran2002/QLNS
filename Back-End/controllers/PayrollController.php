@@ -20,7 +20,7 @@ class PayrollController
             header('Allow: GET, POST');
             return json_response(405, null, 'Phương thức không được hỗ trợ');
         }
-        if (!require_auth('ADMIN')) {
+        if (!require_permission('ACCOUNTANT')) {
             return;
         }
 
@@ -48,7 +48,7 @@ class PayrollController
             header('Allow: GET, POST, PUT');
             return json_response(405, null, 'Phương thức không được hỗ trợ');
         }
-        if (!require_auth('ADMIN')) {
+        if (!require_permission('ACCOUNTANT')) {
             return;
         }
 
@@ -102,7 +102,7 @@ class PayrollController
 
     public function changes()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('ACCOUNTANT')) {
             return;
         }
 
@@ -142,7 +142,7 @@ class PayrollController
 
     public function importAttendance()
     {
-        if (!require_method('POST') || !require_auth('ADMIN')) {
+        if (!require_method('POST') || !require_permission('ACCOUNTANT')) {
             return;
         }
 
@@ -271,7 +271,7 @@ class PayrollController
 
     public function items()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('ACCOUNTANT')) {
             return;
         }
 
@@ -310,9 +310,18 @@ class PayrollController
         json_response(200, $rows, 'Lấy danh sách lương theo kỳ thành công');
     }
 
+    public function roster()
+    {
+        if (!require_method('GET') || !require_permission('ACCOUNTANT')) {
+            return;
+        }
+
+        json_response(200, (new PayrollModel())->getPayrollRoster(), 'Lấy danh sách nhân viên cho nghiệp vụ lương thành công');
+    }
+
     public function run()
     {
-        if (!require_method('POST') || !require_auth('ADMIN')) {
+        if (!require_method('POST') || !require_permission('ACCOUNTANT')) {
             return;
         }
 
@@ -346,7 +355,7 @@ class PayrollController
 
     public function lockPeriod()
     {
-        if (!require_method('POST') || !require_auth('ADMIN')) {
+        if (!require_method('POST') || !require_permission('ACCOUNTANT')) {
             return;
         }
 
@@ -375,7 +384,7 @@ class PayrollController
 
     public function saveBankAccount()
     {
-        if (!require_method('POST', 'PUT') || !require_auth('ADMIN')) {
+        if (!require_method('POST', 'PUT') || !require_permission('ACCOUNTANT')) {
             return;
         }
 
@@ -422,7 +431,7 @@ class PayrollController
 
     public function exportBankTransfers()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('ACCOUNTANT')) {
             return;
         }
 
@@ -452,6 +461,7 @@ class PayrollController
 
         $missingAccounts = [];
         $exportRows = [];
+        $totalTransfer = 0.0;
         foreach ($rows as $row) {
             if (trim((string) $row['bank_name']) === ''
                 || trim((string) $row['bank_account_name']) === ''
@@ -466,13 +476,15 @@ class PayrollController
                 ], 'Số tiền chuyển khoản không hợp lệ');
             }
 
+            $amount = round((float) $row['net_salary']);
+            $totalTransfer += $amount;
             $exportRows[] = [
                 $row['employee_code'],
                 $row['full_name'],
                 $row['bank_name'],
                 $row['bank_account_name'],
-                $row['bank_account_number'],
-                (float) $row['net_salary'],
+                (string) $row['bank_account_number'],
+                $amount,
                 'Luong ' . $period['month_year'] . ' ' . $row['employee_code'],
             ];
         }
@@ -482,13 +494,9 @@ class PayrollController
             ], 'Cần cập nhật tài khoản ngân hàng cho tất cả nhân viên trước khi xuất file');
         }
 
-        $path = tempnam(sys_get_temp_dir(), 'qlns-bank-');
-        if ($path === false) {
-            return json_response(500, null, 'Không thể tạo file chuyển khoản');
-        }
-
-        try {
-            (new XlsxExportWriter())->write($path, [
+        $this->sendXlsxDownload(
+            'bank-transfer-' . $period['month_year'] . '.xlsx',
+            [
                 'Mã nhân viên',
                 'Họ và tên',
                 'Ngân hàng',
@@ -496,9 +504,128 @@ class PayrollController
                 'Số tài khoản',
                 'Số tiền (VND)',
                 'Nội dung chuyển khoản',
-            ], $exportRows);
+            ],
+            $exportRows,
+            [
+                'sheetName' => 'Bank Transfers',
+                'columnFormats' => ['center', 'text', 'text', 'text', 'center', 'currency', 'text'],
+                'totalsRow' => ['Tổng cộng', '', '', '', '', $totalTransfer, ''],
+            ]
+        );
+    }
 
-            $filename = 'bank-transfer-' . $period['month_year'] . '.xlsx';
+    /**
+     * GET /payroll/export?period_id=... — Xuất bảng lương kỳ dạng Excel (.xlsx) có định dạng cột & số tiền.
+     */
+    public function exportExcel()
+    {
+        if (!require_method('GET') || !require_permission('ACCOUNTANT')) {
+            return;
+        }
+
+        $periodId = isset($_GET['period_id']) ? (int) $_GET['period_id'] : 0;
+        if ($periodId <= 0) {
+            return json_response(400, null, 'Thiếu period_id hợp lệ');
+        }
+
+        $payrollModel = new PayrollModel();
+        $period = $payrollModel->getPeriodById($periodId);
+        if (!$period) {
+            return json_response(404, null, 'Không tìm thấy kỳ lương');
+        }
+
+        $rows = $payrollModel->getItemsByPeriod($periodId);
+        if ($rows === []) {
+            return json_response(422, null, 'Chưa có dữ liệu bảng lương trong kỳ để xuất');
+        }
+
+        $exportRows = [];
+        $totals = [
+            'days' => 0.0,
+            'ot' => 0.0,
+            'gross' => 0.0,
+            'insurance' => 0.0,
+            'deduction' => 0.0,
+            'tax' => 0.0,
+            'net' => 0.0,
+        ];
+
+        foreach ($rows as $row) {
+            $days = round((float) $row['actual_days'], 2);
+            $ot = round((float) $row['ot_hours'], 2);
+            $gross = round((float) $row['gross_salary']);
+            $insurance = round((float) $row['social_insurance']);
+            $deduction = round((float) $row['tax_deduction']);
+            $tax = round((float) $row['personal_tax']);
+            $net = round((float) $row['net_salary']);
+
+            $totals['days'] += $days;
+            $totals['ot'] += $ot;
+            $totals['gross'] += $gross;
+            $totals['insurance'] += $insurance;
+            $totals['deduction'] += $deduction;
+            $totals['tax'] += $tax;
+            $totals['net'] += $net;
+
+            $exportRows[] = [
+                $row['employee_code'],
+                $row['full_name'],
+                $row['department'] ?? '',
+                $days,
+                $ot,
+                $gross,
+                $insurance,
+                $deduction,
+                $tax,
+                $net,
+            ];
+        }
+
+        $this->sendXlsxDownload(
+            'bang-luong-' . $period['month_year'] . '.xlsx',
+            [
+                'Mã nhân viên',
+                'Họ và tên',
+                'Phòng ban',
+                'Ngày công',
+                'Giờ OT',
+                'Lương Gross (VND)',
+                'BHXH 10,5% (VND)',
+                'Giảm trừ gia cảnh (VND)',
+                'Thuế TNCN (VND)',
+                'Thực nhận Net (VND)',
+            ],
+            $exportRows,
+            [
+                'sheetName' => 'Luong ' . $period['month_year'],
+                'columnFormats' => ['center', 'text', 'text', 'decimal', 'decimal', 'currency', 'currency', 'currency', 'currency', 'currency'],
+                'totalsRow' => [
+                    'Tổng cộng (' . count($exportRows) . ' NV)',
+                    '',
+                    '',
+                    round($totals['days'], 2),
+                    round($totals['ot'], 2),
+                    $totals['gross'],
+                    $totals['insurance'],
+                    $totals['deduction'],
+                    $totals['tax'],
+                    $totals['net'],
+                ],
+            ]
+        );
+    }
+
+    private function sendXlsxDownload(string $filename, array $headers, array $rows, array $options = []): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'qlns-xlsx-');
+        if ($path === false) {
+            json_response(500, null, 'Không thể tạo file Excel');
+            return;
+        }
+
+        try {
+            (new XlsxExportWriter())->write($path, $headers, $rows, $options);
+
             header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
             header('Content-Disposition: attachment; filename="' . $filename . '"');
             header('Content-Length: ' . filesize($path));
@@ -507,7 +634,7 @@ class PayrollController
         } catch (RuntimeException $e) {
             error_log($e->getMessage());
             if (!headers_sent()) {
-                json_response(500, null, 'Không thể tạo file chuyển khoản Excel');
+                json_response(500, null, 'Không thể tạo file Excel');
             }
         } finally {
             if (is_file($path)) {
@@ -518,7 +645,7 @@ class PayrollController
 
     public function payslip()
     {
-        if (!require_method('GET') || !require_auth('EMPLOYEE')) {
+        if (!require_method('GET') || !require_auth()) {
             return;
         }
 
@@ -547,7 +674,7 @@ class PayrollController
 
     public function downloadPayslip()
     {
-        if (!require_method('GET') || !require_auth('EMPLOYEE')) {
+        if (!require_method('GET') || !require_auth()) {
             return;
         }
 
@@ -573,12 +700,8 @@ class PayrollController
             return $this->respond(405, null, 'Phương thức không được hỗ trợ');
         }
 
-        if (!isset($_SESSION['user_id'])) {
-            return $this->respond(401, null, 'Chưa đăng nhập');
-        }
-
-        if (($_SESSION['role'] ?? null) !== 'ADMIN') {
-            return $this->respond(403, null, 'Không có quyền thực hiện');
+        if (!require_permission('ACCOUNTANT')) {
+            return;
         }
 
         $input = read_json_body();

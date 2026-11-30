@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, CalendarCheck, Check, FileText, LayoutDashboard, Loader2, Plane, Sparkles, UserRound, UsersRound } from "lucide-react";
@@ -69,11 +69,13 @@ function useHighlight(to) {
 /** Hướng dẫn lần đầu đăng nhập cho nhân viên (users.tutorial_completed_at = NULL). */
 export function EmployeeTutorial() {
   const { user } = useAuth();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
   const [hidden, setHidden] = useState(false);
-  const active = user?.role === "EMPLOYEE" && !user?.tutorial_completed_at && !hidden;
+  const inEmployeeWorkspace = pathname === "/nhan-vien" || pathname.startsWith("/nhan-vien/");
+  const active = inEmployeeWorkspace && user?.role === "EMPLOYEE" && !user?.tutorial_completed_at && !hidden;
   const current = STEPS[step];
 
   const complete = useMutation({

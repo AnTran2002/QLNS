@@ -102,18 +102,19 @@ match ($action) {
     'leave/requests'        => (new LeaveController)->index(),
     'leave/review'          => (new LeaveController)->review(),
 
-    // Hồ sơ của chính mình (ADMIN + EMPLOYEE)
+    // Hồ sơ cá nhân của chính mình (mọi tài khoản)
     'profile/avatar'     => (new ProfileController)->updateAvatar(),
 
-    // Quản lý nhân viên + hợp đồng (ADMIN)
+    // Quản lý nhân viên + hợp đồng (HR)
     'employees'          => (new EmployeeController)->index(),
     'employees/show'     => (new EmployeeController)->show(),
     'employees/create'   => (new EmployeeController)->store(),
     'employees/update'   => (new EmployeeController)->update(),
     'employees/delete'   => (new EmployeeController)->destroy(),
 
-    // Bảng lương (ADMIN)
+    // Bảng lương (ACCOUNTANT)
     'payroll/periods'    => (new PayrollController)->periods(),
+    'payroll/roster'     => (new PayrollController)->roster(),
     'payroll/items'      => (new PayrollController)->items(),
     'payroll/attendance' => (new PayrollController)->attendance(),
     'payroll/changes'    => (new PayrollController)->changes(),
@@ -122,6 +123,7 @@ match ($action) {
     'payroll/run'        => (new PayrollController)->run(),
     'payroll/lock'       => (new PayrollController)->lockPeriod(),
     'payroll/bank-account' => (new PayrollController)->saveBankAccount(),
+    'payroll/export' => (new PayrollController)->exportExcel(),
     'payroll/export-bank-transfers' => (new PayrollController)->exportBankTransfers(),
     'payroll/payslip' => (new PayrollController)->payslip(),
     'payroll/payslip/download' => (new PayrollController)->downloadPayslip(),

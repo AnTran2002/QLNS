@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState, ErrorState, FormError, LoadingState, PageHeader, PeriodStatusBadge, PersonAvatar } from "@/components/app/kit";
 import { MoneyShort, Reveal, SPRING } from "@/components/app/motion";
 import { PayslipBreakdown, PayslipHeader } from "@/components/app/payslip";
-import { api } from "@/lib/api";
+import { api, payrollExportUrl } from "@/lib/api";
 import { formatMoney, formatNumber, formatPeriod } from "@/lib/format";
 
 function CalculateForm({ employee, period, item, onClose }) {
@@ -129,22 +129,9 @@ function CalculateForm({ employee, period, item, onClose }) {
   );
 }
 
-function exportCsv(period, rows) {
-  const header = ["Mã NV", "Họ tên", "Phòng ban", "Ngày công", "Giờ OT", "Gross", "BHXH", "Giảm trừ gia cảnh", "Thuế TNCN", "Net"];
-  const lines = rows.map((r) => [
-    r.employee_code, r.full_name, r.department, r.actual_days, r.ot_hours,
-    Math.round(r.gross_salary), Math.round(r.social_insurance), Math.round(r.tax_deduction), Math.round(r.personal_tax), Math.round(r.net_salary),
-  ]);
-  const csv = [header, ...lines].map((l) => l.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
-  const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `bang-luong-${period.month_year}.csv` });
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 export default function PayrollPage() {
   const periodsQuery = useQuery({ queryKey: ["payroll", "periods"], queryFn: api.payrollPeriods });
-  const employeesQuery = useQuery({ queryKey: ["employees"], queryFn: api.employees });
+  const employeesQuery = useQuery({ queryKey: ["payroll", "roster"], queryFn: api.payrollRoster });
   const periods = periodsQuery.data ?? [];
   const [selectedId, setSelectedId] = useState(null);
   const period = periods.find((p) => String(p.id) === String(selectedId)) ?? periods[0];
@@ -195,9 +182,17 @@ export default function PayrollPage() {
                 </SelectContent>
               </Select>
             )}
-            <Button variant="outline" size="sm" disabled={!items.length} onClick={() => exportCsv(period, items)}>
-              <Download /> Xuất CSV
-            </Button>
+            {items.length > 0 ? (
+              <Button variant="outline" size="sm" asChild>
+                <a href={payrollExportUrl(period.id)} download={`bang-luong-${period.month_year}.xlsx`}>
+                  <Download /> Xuất Excel
+                </a>
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" disabled>
+                <Download /> Xuất Excel
+              </Button>
+            )}
           </>
         }
       />

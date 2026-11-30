@@ -129,6 +129,19 @@ class PayrollModel extends BaseModel {
         return array_map([self::class, 'decodeBreakdown'], $stmt->fetchAll());
     }
 
+    public function getPayrollRoster(): array
+    {
+        $stmt = $this->db->query(
+            "SELECT id, employee_code, full_name, department, position, status
+             FROM users
+             ORDER BY employee_code"
+        );
+        return array_map(static function (array $row): array {
+            $row['id'] = (int) $row['id'];
+            return $row;
+        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     public function getBankTransferRows(int $periodId): array
     {
         $stmt = $this->db->prepare(

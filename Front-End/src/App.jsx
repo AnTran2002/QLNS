@@ -22,12 +22,11 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { BrandMark } from "@/components/app/brand";
 import { ErrorState } from "@/components/app/kit";
 import { Toaster } from "@/components/app/toaster";
-import { AuthProvider, homeFor, useAuth } from "@/hooks/use-auth";
+import { AuthProvider, hasRole, homeFor, useAuth } from "@/hooks/use-auth";
 import { ThemeProvider } from "@/hooks/use-theme";
 import LoginPage from "@/pages/login";
 
-// Mỗi trang tách thành chunk riêng — admin không tải mã của cổng nhân viên và ngược lại.
-const AdminOverview = lazy(() => import("@/pages/admin/overview"));
+// Mỗi trang tách thành chunk riêng để chỉ tải khi người dùng mở khu vực tương ứng.
 const EmployeesPage = lazy(() => import("@/pages/admin/employees"));
 const DepartmentsPage = lazy(() => import("@/pages/admin/departments"));
 const ContractsPage = lazy(() => import("@/pages/admin/contracts"));
@@ -43,26 +42,25 @@ const EmployeeNotifications = lazy(() => import("@/pages/employee/notifications"
 const EmployeeLeave = lazy(() => import("@/pages/employee/leave"));
 const ContractDocumentsPage = lazy(() => import("@/pages/admin/contract-documents"));
 
-const ADMIN_NAV = [
-  {
-    label: "Tổng quan",
-    items: [{ to: "/admin", label: "Tổng quan", icon: LayoutDashboard, end: true }],
-  },
+const HR_NAV = [
   {
     label: "Nhân sự",
     items: [
-      { to: "/admin/ho-so-hop-dong", label: "Hồ sơ hợp đồng", icon: FileStack },
-      { to: "/admin/nhan-vien", label: "Nhân viên", icon: Users },
-      { to: "/admin/phong-ban", label: "Phòng ban", icon: Building2 },
-      { to: "/admin/nghi-phep", label: "Nghỉ phép", icon: Plane },
+      { to: "/nhan-su/ho-so-hop-dong", label: "Hồ sơ hợp đồng", icon: FileStack },
+      { to: "/nhan-su/nhan-vien", label: "Nhân viên", icon: Users },
+      { to: "/nhan-su/phong-ban", label: "Phòng ban", icon: Building2 },
+      { to: "/nhan-su/nghi-phep", label: "Nghỉ phép", icon: Plane },
+      { to: "/nhan-su/hop-dong", label: "Hợp đồng", icon: FileSignature },
     ],
   },
+];
+
+const ACCOUNTANT_NAV = [
   {
     label: "Tiền lương",
     items: [
-      { to: "/admin/cham-cong", label: "Chấm công & OT", icon: ClipboardList },
-      { to: "/admin/hop-dong", label: "Hợp đồng", icon: FileSignature },
-      { to: "/admin/bang-luong", label: "Bảng lương", icon: Wallet },
+      { to: "/ke-toan/cham-cong", label: "Chấm công & OT", icon: ClipboardList },
+      { to: "/ke-toan/bang-luong", label: "Bảng lương", icon: Wallet },
     ],
   },
 ];
@@ -101,7 +99,7 @@ function FullScreenLoader() {
   );
 }
 
-/** Chặn truy cập theo vai trò (users.role). */
+/** Chặn truy cập theo quyền nghiệp vụ từ API phiên đăng nhập. */
 function RequireRole({ role, children }) {
   const { user, isLoading, error, retry } = useAuth();
   const location = useLocation();
@@ -115,14 +113,14 @@ function RequireRole({ role, children }) {
     );
   }
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  if (user.role !== role) return <Navigate to={homeFor(user.role)} replace />;
+  if (!hasRole(user, role)) return <Navigate to={homeFor(user)} replace />;
   return children;
 }
 
 function RootRedirect() {
   const { user, isLoading } = useAuth();
   if (isLoading) return <FullScreenLoader />;
-  return <Navigate to={user ? homeFor(user.role) : "/login"} replace />;
+  return <Navigate to={user ? homeFor(user) : "/login"} replace />;
 }
 
 function GuestOnly({ children }) {
@@ -136,14 +134,18 @@ export function AppRoutes() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
 
-      <Route path="/admin" element={<RequireRole role="ADMIN"><AdminShell groups={ADMIN_NAV} title="Quản trị" /></RequireRole>}>
-        <Route index element={<AdminOverview />} />
+      <Route path="/nhan-su" element={<RequireRole role="HR"><AdminShell groups={HR_NAV} title="Nhân sự" subtitle="Quản lý nhân sự" searchLabel="Tìm trang, nhân viên…" /></RequireRole>}>
+        <Route index element={<Navigate to="/nhan-su/nhan-vien" replace />} />
         <Route path="ho-so-hop-dong" element={<ContractDocumentsPage />} />
         <Route path="nhan-vien" element={<EmployeesPage />} />
         <Route path="phong-ban" element={<DepartmentsPage />} />
         <Route path="nghi-phep" element={<LeaveRequestsPage />} />
-        <Route path="cham-cong" element={<AttendancePage />} />
         <Route path="hop-dong" element={<ContractsPage />} />
+      </Route>
+
+      <Route path="/ke-toan" element={<RequireRole role="ACCOUNTANT"><AdminShell groups={ACCOUNTANT_NAV} title="Kế toán" subtitle="Quản lý tiền lương" searchLabel="Tìm trang…" /></RequireRole>}>
+        <Route index element={<Navigate to="/ke-toan/bang-luong" replace />} />
+        <Route path="cham-cong" element={<AttendancePage />} />
         <Route path="bang-luong" element={<PayrollPage />} />
       </Route>
 

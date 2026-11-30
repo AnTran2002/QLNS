@@ -1,9 +1,10 @@
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { ChevronsUpDown, GraduationCap, LogOut, Monitor, Moon, Search, Sun } from "lucide-react";
+import { ArrowLeftRight, ChevronsUpDown, GraduationCap, LogOut, Monitor, Moon, Search, Sun } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
+import { Button } from "@/components/animate-ui/components/buttons/button";
 import { PageTransition } from "@/components/animate-ui/components/page-transition";
 import {
   DropdownMenu,
@@ -37,7 +38,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth, workspacesFor } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { ROLES } from "@/lib/constants";
 
@@ -74,7 +75,10 @@ function SidebarUser() {
   const queryClient = useQueryClient();
   const { theme, setTheme } = useTheme();
   const { isMobile } = useSidebar();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
+  const workspaces = workspacesFor(user);
+  const currentWorkspace = workspaces.find(({ path }) => pathname === path || pathname.startsWith(`${path}/`));
 
   const replayTutorial = async () => {
     try {
@@ -113,7 +117,7 @@ function SidebarUser() {
           <span className="grid min-w-0">
             <span className="truncate text-[14px] font-semibold text-foreground">{user?.full_name}</span>
             <span className="truncate text-[12px] text-muted-foreground">
-              {user?.employee_code} · {ROLES[user?.role] ?? user?.role}
+              {user?.employee_code} · {[...new Set((user?.roles ?? ["EMPLOYEE"]).map((role) => ROLES[role] ?? role))].join(" · ")}
             </span>
           </span>
         </DropdownMenuLabel>
@@ -125,6 +129,17 @@ function SidebarUser() {
           <DropdownMenuRadioItem value="system"><Monitor /> Theo hệ thống</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        {workspaces.length > 1 && (
+          <>
+            <DropdownMenuLabel className="pb-1 text-[12px] font-normal text-muted-foreground">Chuyển không gian làm việc</DropdownMenuLabel>
+            {workspaces.filter(({ key }) => key !== currentWorkspace?.key).map((workspace) => (
+              <DropdownMenuItem key={workspace.key} onSelect={() => navigate(workspace.path)}>
+                <ArrowLeftRight /> {workspace.label}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+          </>
+        )}
         {user?.role === "EMPLOYEE" && (
           <DropdownMenuItem onSelect={replayTutorial}>
             <GraduationCap /> Xem lại hướng dẫn
@@ -167,7 +182,11 @@ function ScrollToTop() {
 }
 
 function AdminHeader({ groups, title, searchLabel, onSearch }) {
+  const { user } = useAuth();
   const { pathname } = useLocation();
+  const workspaces = workspacesFor(user);
+  const currentWorkspaceIndex = workspaces.findIndex(({ path }) => pathname === path || pathname.startsWith(`${path}/`));
+  const nextWorkspace = currentWorkspaceIndex >= 0 ? workspaces[(currentWorkspaceIndex + 1) % workspaces.length] : workspaces[0];
   const current = groups.flatMap((g) => g.items).find((i) => isActive(i, pathname));
   const group = groups.find((g) => g.items.includes(current));
   const scrolled = useScrolled();
@@ -203,6 +222,17 @@ function AdminHeader({ groups, title, searchLabel, onSearch }) {
       </nav>
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {workspaces.length > 1 && nextWorkspace && (
+          <Button variant="outline" size="sm" asChild className="h-8 gap-1.5 px-2.5 text-[12.5px]">
+            <NavLink
+              to={nextWorkspace.path}
+              aria-label={`Chuyển sang ${nextWorkspace.label}`}
+            >
+              <ArrowLeftRight className="size-3.5" />
+              <span className="hidden sm:inline">{nextWorkspace.label}</span>
+            </NavLink>
+          </Button>
+        )}
         <button
           type="button"
           onClick={onSearch}

@@ -21,10 +21,11 @@ Tài liệu này mô tả đầy đủ phạm vi, vai trò, yêu cầu chức n�
 
 ### 1.2 Phạm vi dự án
 
-QLNS là ứng dụng web quản lý nhân sự và tiền lương bằng tiếng Việt. Hệ thống hỗ trợ hai khu vực sử dụng:
+QLNS là ứng dụng web quản lý nhân sự và tiền lương bằng tiếng Việt. Mọi tài khoản đều là nhân viên và có cổng tự phục vụ; người dùng có thể được cấp thêm quyền nghiệp vụ HR hoặc Kế toán.
 
-- Khu vực quản trị dành cho ADMIN.
-- Cổng tự phục vụ dành cho EMPLOYEE.
+- Khu vực Nhân sự dành cho nhân viên được cấp quyền HR.
+- Khu vực Tiền lương dành cho nhân viên được cấp quyền ACCOUNTANT.
+- Cổng Cá nhân dành cho mọi nhân viên, bao gồm cả HR và Kế toán.
 
 Phạm vi hiện hành gồm:
 
@@ -53,8 +54,9 @@ Phạm vi hiện hành gồm:
 
 | Vai trò | Mô tả |
 |---|---|
-| ADMIN | Quản lý nhân viên, phòng ban, hợp đồng, ngày công/OT, kỳ lương, nghỉ phép và dữ liệu thanh toán. |
-| EMPLOYEE | Quản lý hồ sơ cá nhân, xem lương, chấm công, đồng nghiệp và gửi/huỷ đơn nghỉ phép. |
+| EMPLOYEE | Quyền cơ sở của mọi tài khoản: quản lý hồ sơ cá nhân, xem lương, chấm công, đồng nghiệp và gửi/huỷ đơn nghỉ phép. |
+| HR | Quyền bổ sung để quản lý nhân viên, phòng ban, hợp đồng, hồ sơ và duyệt nghỉ phép. |
+| ACCOUNTANT | Quyền bổ sung để nhập ngày công/OT, chạy và phát hành lương, quản lý dữ liệu thanh toán. |
 
 ### 1.5 Thuật ngữ
 
@@ -155,7 +157,7 @@ Thông tin đăng nhập sai phải được từ chối bằng HTTP 401 và th�
 
 ### FR-01.3
 
-Sau đăng nhập thành công, hệ thống tạo lại phiên PHP và lưu `user_id`, `role`, `token` trong session.
+Sau đăng nhập thành công, hệ thống tạo lại phiên PHP và lưu `user_id`, `token` trong session. Quyền HR/ACCOUNTANT được đọc từ bảng `user_roles`.
 
 ### FR-01.4
 
@@ -175,11 +177,11 @@ Người chưa đăng nhập truy cập trang bảo vệ sẽ được chuyển 
 
 ### FR-02.1
 
-Hệ thống phân quyền bằng RBAC gồm `ADMIN` và `EMPLOYEE`.
+Hệ thống cấp quyền cơ sở `EMPLOYEE` cho mọi tài khoản và có thể gán thêm `HR`, `ACCOUNTANT` độc lập.
 
 ### FR-02.2
 
-ADMIN không thể truy cập bằng giao diện EMPLOYEE sai vai trò và ngược lại.
+Người có quyền HR hoặc ACCOUNTANT chuyển giữa khu vực nghiệp vụ được cấp và cổng Cá nhân; việc chuyển khu vực không đổi tài khoản hay dữ liệu cá nhân.
 
 ### FR-02.3
 
@@ -187,11 +189,11 @@ API kiểm tra quyền trước khi truy cập dữ liệu nhạy cảm.
 
 ### FR-02.4
 
-EMPLOYEE chỉ xem dữ liệu của chính mình cho các chức năng hồ sơ, chấm công, lương và đơn nghỉ phép.
+Mọi người dùng chỉ xem dữ liệu cá nhân của chính mình trong cổng Cá nhân. Quyền HR và ACCOUNTANT được kiểm tra độc lập ở từng API nghiệp vụ.
 
 ### FR-02.5
 
-ADMIN có quyền truy cập chức năng quản trị nhân sự và lương.
+HR chỉ quản lý nghiệp vụ nhân sự; ACCOUNTANT chỉ quản lý nghiệp vụ tiền lương. Không có vai trò quản trị toàn quyền.
 
 ---
 
@@ -199,15 +201,15 @@ ADMIN có quyền truy cập chức năng quản trị nhân sự và lương.
 
 ### FR-03.1
 
-ADMIN xem danh sách nhân viên kèm phòng ban, chức danh, trạng thái và hợp đồng mới nhất.
+HR xem danh sách nhân viên kèm phòng ban, chức danh, trạng thái và hợp đồng mới nhất.
 
 ### FR-03.2
 
-ADMIN xem chi tiết một nhân viên.
+HR xem chi tiết một nhân viên.
 
 ### FR-03.3
 
-ADMIN tạo nhân viên với tối thiểu các thông tin:
+HR tạo nhân viên với tối thiểu các thông tin:
 
 - Mã nhân viên.
 - Họ tên.
@@ -227,7 +229,7 @@ Mật khẩu mặc định của nhân viên mới là `123456`; tài khoản c�
 
 ### FR-03.5
 
-ADMIN cập nhật hồ sơ nhân viên nhưng không thay đổi vai trò, hợp đồng hoặc trường dữ liệu quản trị trái phép.
+HR cập nhật hồ sơ nhân viên nhưng không thay đổi quyền nghiệp vụ, hợp đồng hoặc trường dữ liệu quản trị trái phép.
 
 ### FR-03.6
 
@@ -273,7 +275,7 @@ Mỗi nhân viên có thể liên kết với một hợp đồng chứa:
 
 ### FR-05.2
 
-ADMIN xem danh sách hợp đồng và chi tiết hợp đồng.
+HR xem danh sách hợp đồng và chi tiết hợp đồng.
 
 ### FR-05.3
 
@@ -307,7 +309,7 @@ Hệ thống lưu mức cũ, mức mới, người thay đổi, lý do và thờ
 
 ### FR-05.9
 
-ADMIN xem lịch sử điều chỉnh lương theo hợp đồng.
+HR xem lịch sử điều chỉnh lương theo hợp đồng.
 
 ---
 
@@ -315,7 +317,7 @@ ADMIN xem lịch sử điều chỉnh lương theo hợp đồng.
 
 ### FR-06.1
 
-ADMIN tạo kỳ lương theo định dạng `YYYY-MM`.
+ACCOUNTANT tạo kỳ lương theo định dạng `YYYY-MM`.
 
 ### FR-06.2
 
@@ -359,11 +361,11 @@ Phiếu lương chỉ hiển thị cho nhân viên ở kỳ `LOCKED` hoặc `PAI
 
 ### FR-07.1
 
-ADMIN xem danh sách nhân viên đầy đủ cùng dữ liệu công/OT của một kỳ.
+ACCOUNTANT xem danh sách nhân viên cùng dữ liệu công/OT của một kỳ.
 
 ### FR-07.2
 
-Ngày công được hệ thống tổng hợp từ các bản ghi chấm công theo ngày có trạng thái `PRESENT`, `LATE` hoặc `REMOTE`. ADMIN chỉ nhập giờ OT trên lưới hoặc qua file Excel; ngày công không thể chỉnh sửa thủ công.
+Ngày công được hệ thống tổng hợp từ các bản ghi chấm công theo ngày có trạng thái `PRESENT`, `LATE` hoặc `REMOTE`. ACCOUNTANT chỉ nhập giờ OT trên lưới hoặc qua file Excel; ngày công không thể chỉnh sửa thủ công.
 
 ### FR-07.3
 
@@ -387,11 +389,11 @@ Nếu có bất kỳ lỗi dữ liệu hoặc CSDL, hệ thống không lưu k�
 
 ### FR-07.8
 
-ADMIN có thể nhập toàn bộ bằng file `.xlsx`.
+ACCOUNTANT có thể nhập toàn bộ bằng file `.xlsx`.
 
 ### FR-07.9
 
-Mọi thao tác tạo/cập nhật dữ liệu OT hoặc tính lại lương phải có lý do riêng cho từng nhân viên, dài từ 10 đến 500 ký tự. Lý do được lưu cùng giá trị lương trước/sau, người thao tác và thời điểm; ADMIN có thể xem lịch sử theo nhân viên và kỳ lương.
+Mọi thao tác tạo/cập nhật dữ liệu OT hoặc tính lại lương phải có lý do riêng cho từng nhân viên, dài từ 10 đến 500 ký tự. Lý do được lưu cùng giá trị lương trước/sau, người thao tác và thời điểm; ACCOUNTANT có thể xem lịch sử theo nhân viên và kỳ lương.
 
 ---
 
@@ -514,7 +516,7 @@ Hệ thống chưa xử lý quyết toán thuế năm, cá nhân không cư trú
 
 ### FR-10.1
 
-ADMIN chỉ được khóa kỳ ở trạng thái `DRAFT`.
+ACCOUNTANT chỉ được khóa kỳ ở trạng thái `DRAFT`.
 
 ### FR-10.2
 
@@ -550,7 +552,7 @@ Mỗi nhân viên có thể lưu:
 
 ### FR-11.2
 
-ADMIN cập nhật tài khoản nhận lương.
+ACCOUNTANT cập nhật tài khoản nhận lương.
 
 ### FR-11.3
 
@@ -582,7 +584,7 @@ Hệ thống không tạo file nếu còn nhân viên thiếu tài khoản ngân
 
 ### FR-12.4
 
-Phản hồi trả danh sách mã nhân viên thiếu tài khoản để ADMIN xử lý.
+Phản hồi trả danh sách mã nhân viên thiếu tài khoản để ACCOUNTANT xử lý.
 
 ---
 
@@ -718,11 +720,11 @@ EMPLOYEE huỷ được đơn đang `PENDING` của chính mình.
 
 ### FR-15.15
 
-ADMIN xem tất cả đơn, thống kê và lọc theo trạng thái.
+HR xem tất cả đơn, thống kê và lọc theo trạng thái.
 
 ### FR-15.16
 
-ADMIN duyệt hoặc từ chối đơn `PENDING`.
+HR duyệt hoặc từ chối đơn `PENDING`.
 
 ### FR-15.17
 
@@ -774,7 +776,7 @@ Người dùng có thể xoá ảnh đại diện.
 
 ### FR-17.1
 
-ADMIN có trang tổng quan nhân sự, phòng ban, hợp đồng và lương.
+HR và ACCOUNTANT có các khu vực riêng, chỉ chứa các module theo quyền được cấp; cổng Cá nhân vẫn giữ nguyên cho cả hai.
 
 ### FR-17.2
 
@@ -848,34 +850,35 @@ Giao diện dùng ngôn ngữ thiết kế Apple: nền sáng/tối, xanh dươn
 | Xác thực | `login` | POST | Không |
 | Xác thực | `me` | GET | Đăng nhập |
 | Xác thực | `logout` | GET | Đăng nhập |
-| Nhân viên | `employee/dashboard` | GET | EMPLOYEE |
-| Chấm công | `employee/attendance` | GET | EMPLOYEE |
-| Nghỉ phép | `employee/leave` | GET/POST | EMPLOYEE |
-| Nghỉ phép | `employee/leave/cancel` | POST | EMPLOYEE |
-| Nghỉ phép | `leave/requests` | GET | ADMIN |
-| Nghỉ phép | `leave/review` | POST | ADMIN |
+| Nhân viên | `employee/dashboard` | GET | Đăng nhập (dữ liệu của chính mình) |
+| Chấm công | `employee/attendance` | GET | Đăng nhập (dữ liệu của chính mình) |
+| Nghỉ phép | `employee/leave` | GET/POST | Đăng nhập (dữ liệu của chính mình) |
+| Nghỉ phép | `employee/leave/cancel` | POST | Đăng nhập (đơn của chính mình) |
+| Nghỉ phép | `leave/requests` | GET | HR |
+| Nghỉ phép | `leave/review` | POST | HR |
 | Hồ sơ | `profile/avatar` | POST | Đăng nhập |
-| Hợp đồng | `contracts` | GET | ADMIN |
-| Hợp đồng | `contracts/show` | GET | ADMIN |
-| Hợp đồng | `contracts/update` | PUT | ADMIN |
-| Hợp đồng | `contracts/adjustments` | GET/POST | ADMIN |
-| Nhân viên | `employees` | GET | ADMIN |
-| Nhân viên | `employees/show` | GET | ADMIN |
-| Nhân viên | `employees/create` | POST | ADMIN |
-| Nhân viên | `employees/update` | PUT | ADMIN |
-| Nhân viên | `employees/delete` | DELETE | ADMIN |
-| Lương | `payroll/periods` | POST | ADMIN |
-| Lương | `payroll/items` | GET | ADMIN |
-| Lương | `payroll/attendance` | GET/PUT/POST | ADMIN |
-| Lương | `payroll/import` | POST | ADMIN |
-| Lương | `payroll/calculate` | POST | ADMIN |
-| Lương | `payroll/run` | POST | ADMIN |
-| Lương | `payroll/changes` | GET | ADMIN |
-| Lương | `payroll/lock` | POST | ADMIN |
-| Lương | `payroll/bank-account` | PUT/POST | ADMIN |
-| Lương | `payroll/export-bank-transfers` | GET | ADMIN |
-| Lương | `payroll/payslip` | GET | EMPLOYEE |
-| Lương | `payroll/payslip/download` | GET | EMPLOYEE |
+| Hợp đồng | `contracts` | GET | HR |
+| Hợp đồng | `contracts/show` | GET | HR |
+| Hợp đồng | `contracts/update` | PUT | HR |
+| Hợp đồng | `contracts/adjustments` | GET/POST | HR |
+| Nhân viên | `employees` | GET | HR |
+| Nhân viên | `employees/show` | GET | HR |
+| Nhân viên | `employees/create` | POST | HR |
+| Nhân viên | `employees/update` | PUT | HR |
+| Nhân viên | `employees/delete` | DELETE | HR |
+| Lương | `payroll/periods` | GET/POST | ACCOUNTANT |
+| Lương | `payroll/roster` | GET | ACCOUNTANT |
+| Lương | `payroll/items` | GET | ACCOUNTANT |
+| Lương | `payroll/attendance` | GET/PUT/POST | ACCOUNTANT |
+| Lương | `payroll/import` | POST | ACCOUNTANT |
+| Lương | `payroll/calculate` | POST | ACCOUNTANT |
+| Lương | `payroll/run` | POST | ACCOUNTANT |
+| Lương | `payroll/changes` | GET | ACCOUNTANT |
+| Lương | `payroll/lock` | POST | ACCOUNTANT |
+| Lương | `payroll/bank-account` | PUT/POST | ACCOUNTANT |
+| Lương | `payroll/export-bank-transfers` | GET | ACCOUNTANT |
+| Lương | `payroll/payslip` | GET | Đăng nhập (phiếu lương của chính mình) |
+| Lương | `payroll/payslip/download` | GET | Đăng nhập (phiếu lương của chính mình) |
 
 ---
 
@@ -890,7 +893,7 @@ Lưu tài khoản và hồ sơ nhân viên:
 - `full_name`.
 - `email`.
 - `password`.
-- `role`.
+- `role` (luôn là `EMPLOYEE`, vì mọi tài khoản đều là nhân viên).
 - `department`.
 - `position`.
 - `status`.
@@ -900,6 +903,8 @@ Lưu tài khoản và hồ sơ nhân viên:
 - `bank_account_name`.
 - `bank_account_number`.
 - `created_at`.
+
+Quyền nghiệp vụ bổ sung được lưu riêng trong `user_roles` (`HR` hoặc `ACCOUNTANT`); không lưu các quyền này vào hồ sơ nhân viên hay phiên đăng nhập.
 
 ## 5.2 Bảng `contracts`
 
@@ -1009,10 +1014,10 @@ contracts 1 ─── n contract_salary_adjustments
 
 ### UC-01: Quản lý hợp đồng và điều chỉnh lương
 
-1. ADMIN mở trang hợp đồng.
+1. HR mở trang hợp đồng.
 2. Hệ thống tải danh sách hợp đồng.
-3. ADMIN chọn nhân viên/hợp đồng.
-4. ADMIN nhập mức lương, phụ cấp, người phụ thuộc và lý do.
+3. HR chọn nhân viên/hợp đồng.
+4. HR nhập mức lương, phụ cấp, người phụ thuộc và lý do.
 5. Hệ thống xác thực dữ liệu.
 6. Hệ thống tạo điều chỉnh hiệu lực tháng kế tiếp.
 7. Hệ thống lưu mức cũ và mới.
@@ -1025,9 +1030,9 @@ Luồng thay thế:
 
 ### UC-02: Nhập công/OT
 
-1. ADMIN chọn kỳ lương.
+1. ACCOUNTANT chọn kỳ lương.
 2. Hệ thống tải danh sách nhân viên.
-3. Hệ thống hiển thị ngày công từ chấm công theo ngày; ADMIN nhập OT trên grid hoặc tải file Excel.
+3. Hệ thống hiển thị ngày công từ chấm công theo ngày; ACCOUNTANT nhập OT trên grid hoặc tải file Excel.
 4. Hệ thống xác thực dữ liệu.
 5. Hệ thống lưu dữ liệu.
 6. Hệ thống tính lại dòng lương trong cùng transaction.
@@ -1040,7 +1045,7 @@ Luồng thay thế:
 
 ### UC-03: Tính bảng lương
 
-1. ADMIN mở kỳ `DRAFT`.
+1. ACCOUNTANT mở kỳ `DRAFT`.
 2. Hệ thống kiểm tra mọi nhân viên có công/OT và hợp đồng.
 3. Engine tính Gross, bảo hiểm, thuế và Net.
 4. Hệ thống lưu kết quả toàn kỳ trong transaction.
@@ -1056,9 +1061,9 @@ Luồng thay thế:
 
 1. Hệ thống kiểm tra kỳ đã đầy đủ dữ liệu.
 2. Hệ thống xác nhận kết quả khớp công thức.
-3. ADMIN khóa kỳ.
+3. ACCOUNTANT khóa kỳ.
 4. Hệ thống chuyển trạng thái từ `DRAFT` sang `LOCKED`.
-5. ADMIN xuất file chuyển khoản.
+5. ACCOUNTANT xuất file chuyển khoản.
 6. Hệ thống kiểm tra tài khoản ngân hàng của mọi nhân viên.
 7. Hệ thống tạo file `.xlsx`.
 
@@ -1092,13 +1097,13 @@ Luồng thay thế:
 
 ### UC-07: Duyệt hoặc từ chối nghỉ phép
 
-1. ADMIN mở danh sách nghỉ phép.
-2. ADMIN chọn đơn `PENDING`.
+1. HR mở danh sách nghỉ phép.
+2. HR chọn đơn `PENDING`.
 3. Nếu duyệt:
    - Hệ thống đổi trạng thái thành `APPROVED`.
    - Hệ thống ghi `LEAVE` vào `attendance_records`.
 4. Nếu từ chối:
-   - ADMIN nhập lý do.
+   - HR nhập lý do.
    - Hệ thống đổi trạng thái thành `REJECTED`.
 
 Luồng thay thế:
@@ -1108,7 +1113,7 @@ Luồng thay thế:
 
 ### UC-08: Cập nhật ảnh đại diện
 
-1. EMPLOYEE hoặc ADMIN mở hồ sơ.
+1. Người dùng đã đăng nhập mở hồ sơ của chính mình.
 2. Người dùng chọn ảnh.
 3. Front-End resize và nén ảnh.
 4. Front-End gửi Base64.
@@ -1295,8 +1300,8 @@ Kiểm thử UI bao gồm:
 
 - Chưa đăng nhập chuyển về login.
 - Lỗi mật khẩu.
-- Đăng nhập ADMIN.
-- EMPLOYEE không truy cập trang ADMIN.
+- Đăng nhập HR, ACCOUNTANT và nhân viên thường.
+- HR không truy cập module Kế toán; ACCOUNTANT không truy cập module Nhân sự.
 - Chấm công và lưu grid.
 - Chặn ngày công vượt giới hạn.
 - Chuyển theme sáng/tối.
@@ -1306,8 +1311,8 @@ Kiểm thử UI bao gồm:
 
 ### 9.3 Tiêu chí chấp nhận tổng thể
 
-- ADMIN và EMPLOYEE đăng nhập đúng vai trò.
-- Không truy cập được dữ liệu sai vai trò.
+- HR, ACCOUNTANT và EMPLOYEE đăng nhập đúng quyền.
+- Không truy cập được module sai quyền hoặc dữ liệu cá nhân của người khác.
 - Nhân viên mới có thể tạo hợp đồng và dữ liệu lương.
 - Kỳ lương chuyển đúng trạng thái `DRAFT -> LOCKED -> PAID`.
 - Không sửa được dữ liệu công/OT sau khi khóa.

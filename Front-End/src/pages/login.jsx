@@ -11,7 +11,7 @@ import { ThemeToggle } from "@/components/app/theme-toggle";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { homeFor, useAuth } from "@/hooks/use-auth";
+import { homeFor, useAuth, workspacesFor } from "@/hooks/use-auth";
 
 /** Nền tĩnh: lưới chấm + hai quầng sáng trôi chậm (CSS) — không bám theo con trỏ. */
 function AmbientBackdrop() {
@@ -44,7 +44,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [formRef, animateForm] = useAnimate();
 
-  if (user) return <Navigate to={homeFor(user.role)} replace />;
+  if (user) return <Navigate to={homeFor(user)} replace />;
 
   const fail = (message) => {
     setError(message);
@@ -61,10 +61,12 @@ export default function LoginPage() {
     }
     try {
       const data = await login({ identifier: identifier.trim(), password });
-      const role = data?.user?.role;
+      const signedInUser = data?.user;
       toast.success(`Chào mừng ${data?.user?.full_name ?? ""} quay lại`);
       const from = location.state?.from;
-      const target = from && from.startsWith(homeFor(role)) ? from : homeFor(role);
+      const target = from && workspacesFor(signedInUser).some(({ path }) => from === path || from.startsWith(`${path}/`))
+        ? from
+        : homeFor(signedInUser);
       navigate(target, { replace: true });
     } catch (err) {
       fail(err.message);

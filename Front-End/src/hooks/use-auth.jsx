@@ -64,5 +64,21 @@ export function useAuth() {
   return ctx;
 }
 
-/** Trang mặc định theo vai trò */
-export const homeFor = (role) => (role === "ADMIN" ? "/admin" : "/nhan-vien");
+export const workspacesFor = (user) => {
+  const roles = new Set(["EMPLOYEE", ...(Array.isArray(user?.roles) ? user.roles : [])]);
+  return [
+    { key: "EMPLOYEE", label: "Cá nhân", path: "/nhan-vien" },
+    ...(roles.has("HR") ? [{ key: "HR", label: "Nhân sự", path: "/nhan-su" }] : []),
+    ...(roles.has("ACCOUNTANT") ? [{ key: "ACCOUNTANT", label: "Kế toán", path: "/ke-toan" }] : []),
+  ];
+};
+
+export const hasRole = (user, role) => workspacesFor(user).some((workspace) => workspace.key === role);
+
+/** Vai trò nghiệp vụ chính là trang đầu; mọi tài khoản vẫn có cổng nhân viên. */
+export const homeFor = (user) => {
+  const workspaces = workspacesFor(user);
+  return workspaces.find((workspace) => workspace.key === "HR")?.path
+    ?? workspaces.find((workspace) => workspace.key === "ACCOUNTANT")?.path
+    ?? "/nhan-vien";
+};

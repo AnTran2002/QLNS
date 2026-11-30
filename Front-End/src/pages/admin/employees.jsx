@@ -66,7 +66,7 @@ function EmployeeSheet({ employee, onOpenChange, onEdit }) {
               <RevealGroup step={60} delay={120}>
                 <dl className="grid grid-cols-2 gap-5 rounded-2xl bg-muted p-5">
                   <InfoItem label="Mã nhân viên" mono>{employee.employee_code}</InfoItem>
-                  <InfoItem label="Vai trò">{ROLES[employee.role] ?? employee.role}</InfoItem>
+                  <InfoItem label="Vai trò">{(employee.roles ?? ["EMPLOYEE"]).map((role) => ROLES[role] ?? role).join(" · ")}</InfoItem>
                   <InfoItem label="Email" className="col-span-2 break-all">{employee.email}</InfoItem>
                   <InfoItem label="Ngày vào làm">{formatDate(employee.joined_at)}</InfoItem>
                   <InfoItem label="Thâm niên">{tenureLabel(employee.joined_at)}</InfoItem>
@@ -171,7 +171,7 @@ export default function EmployeesPage() {
         description="Toàn bộ hồ sơ trong bảng users, kèm hợp đồng mới nhất của từng người. Tài khoản mới chỉ được tạo khi duyệt hồ sơ hợp đồng hợp lệ."
         actions={
           <Button asChild>
-            <Link to="/admin/ho-so-hop-dong"><FileUp /> Thêm nhân viên qua hợp đồng</Link>
+            <Link to="/nhan-su/ho-so-hop-dong"><FileUp /> Thêm nhân viên qua hợp đồng</Link>
           </Button>
         }
       />

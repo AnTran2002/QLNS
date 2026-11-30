@@ -17,7 +17,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...mod, api: fns };
 });
 
-const ADMIN = { id: 1, employee_code: "NV001", full_name: "Nguyễn Văn An", email: "an@x.vn", role: "ADMIN", department: "Nhân sự", position: "Giám đốc nhân sự", status: "Đang làm việc", joined_at: "2026-01-01" };
+const HR_USER = { id: 1, employee_code: "NV001", full_name: "Nguyễn Văn An", email: "an@x.vn", role: "EMPLOYEE", roles: ["EMPLOYEE", "HR"], department: "Nhân sự", position: "Giám đốc nhân sự", status: "Đang làm việc", joined_at: "2026-01-01" };
+const PAYROLL_USER = { ...HR_USER, id: 7, employee_code: "NV006", full_name: "Nguyễn Ngọc Lan", roles: ["EMPLOYEE", "ACCOUNTANT"], department: "Kế toán", position: "Kế toán tổng hợp" };
 const EMPLOYEE = { id: 2, employee_code: "NV002", full_name: "Trần Thị Bình", email: "binh@x.vn", role: "EMPLOYEE", department: "Thiết kế", position: "Designer", status: "Đang làm việc", joined_at: "2026-01-02", tutorial_completed_at: "2026-01-02 09:00:00" };
 
 const DASHBOARD = {
@@ -53,8 +54,10 @@ function renderApp(path) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.employees.mockResolvedValue([{ ...ADMIN, contract_id: 1, base_salary: 25000000, allowance: 3000000, insurance_salary: 20000000, dependents_count: 1 }]);
+  api.employees.mockResolvedValue([{ ...HR_USER, contract_id: 1, base_salary: 25000000, allowance: 3000000, insurance_salary: 20000000, dependents_count: 1 }]);
+  api.payrollRoster.mockResolvedValue([{ ...PAYROLL_USER, id: PAYROLL_USER.id }]);
   api.payrollPeriods.mockResolvedValue([{ id: 2, month_year: "2026-11", standard_days: 22, status: "DRAFT", items_count: 0, total_gross: 0, total_net: 0 }]);
+  api.payrollItems.mockResolvedValue([]);
   api.employeeDashboard.mockResolvedValue(DASHBOARD);
   api.employeeAttendance.mockResolvedValue({
     available: true,
@@ -79,7 +82,7 @@ beforeEach(() => {
 describe("Phân quyền & đăng nhập", () => {
   it("chưa đăng nhập → chuyển về trang đăng nhập", async () => {
     api.me.mockRejectedValue(new ApiError("Chưa đăng nhập", 401));
-    renderApp("/admin");
+    renderApp("/nhan-su");
     expect(await screen.findByRole("heading", { name: "Đăng nhập" })).toBeInTheDocument();
   });
 
@@ -94,24 +97,49 @@ describe("Phân quyền & đăng nhập", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Mã nhân viên hoặc mật khẩu không chính xác");
   });
 
-  it("đăng nhập ADMIN → vào trang quản trị", async () => {
-    api.me.mockRejectedValueOnce(new ApiError("Chưa đăng nhập", 401)).mockResolvedValue({ user: ADMIN });
-    api.login.mockResolvedValue({ user: ADMIN, token: "t" });
+  it("đăng nhập nhân sự → vào khu vực Nhân sự", async () => {
+    api.me.mockRejectedValueOnce(new ApiError("Chưa đăng nhập", 401)).mockResolvedValue({ user: HR_USER });
+    api.login.mockResolvedValue({ user: HR_USER, token: "t" });
     renderApp("/login");
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Mã nhân viên hoặc email"), "NV001");
     await user.type(screen.getByLabelText("Mật khẩu"), "123456");
     await user.click(screen.getByRole("button", { name: /Đăng nhập/ }));
-    expect(await screen.findByRole("heading", { name: /Tổng quan quản trị/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Nhân viên" })).toBeInTheDocument();
     expect(api.login).toHaveBeenCalledWith("NV001", "123456");
   });
 
-  it("EMPLOYEE không vào được /admin, bị chuyển về cổng nhân viên", async () => {
+  it("nhân viên thường không vào được khu vực Nhân sự", async () => {
     api.me.mockResolvedValue({ user: EMPLOYEE });
-    renderApp("/admin/nhan-vien");
+    renderApp("/nhan-su/nhan-vien");
     expect((await screen.findAllByText("Cổng nhân viên")).length).toBeGreaterThan(0);
     expect(await screen.findByText(/Đã làm được/)).toBeInTheDocument();
     expect(api.employees).not.toHaveBeenCalled();
+  });
+
+  it("nhân sự không vào được khu vực Kế toán", async () => {
+    api.me.mockResolvedValue({ user: HR_USER });
+    renderApp("/ke-toan/bang-luong");
+    expect(await screen.findByRole("heading", { name: "Nhân viên" })).toBeInTheDocument();
+    expect(api.employees).toHaveBeenCalled();
+    expect(api.payrollRoster).not.toHaveBeenCalled();
+  });
+
+  it("kế toán không vào được hồ sơ nhân sự", async () => {
+    api.me.mockResolvedValue({ user: PAYROLL_USER });
+    renderApp("/nhan-su/nhan-vien");
+    expect(await screen.findByRole("heading", { name: "Bảng lương" })).toBeInTheDocument();
+    expect(api.payrollRoster).toHaveBeenCalled();
+    expect(api.employees).not.toHaveBeenCalled();
+  });
+
+  it("HR chuyển sang cổng cá nhân mà vẫn dùng cùng phiên nhân viên", async () => {
+    api.me.mockResolvedValue({ user: HR_USER });
+    renderApp("/nhan-su/nhan-vien");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "Chuyển sang Cá nhân" }));
+    expect(await screen.findAllByRole("link", { name: "Phiếu lương" })).not.toHaveLength(0);
+    expect(api.employeeDashboard).toHaveBeenCalled();
   });
 });
 
@@ -123,7 +151,7 @@ const ATT_ROW = {
 
 describe("Chấm công & OT", () => {
   it("mở form điều chỉnh OT, yêu cầu lý do và lưu dữ liệu OT", async () => {
-    api.me.mockResolvedValue({ user: ADMIN });
+    api.me.mockResolvedValue({ user: PAYROLL_USER });
     const period = { id: 2, month_year: "2026-11", standard_days: 22, status: "DRAFT" };
     api.payrollAttendance.mockResolvedValue({ period, items: [{ ...ATT_ROW, actual_days: 13, ot_hours: 4.5 }] });
     api.saveAttendance.mockResolvedValue({
@@ -131,7 +159,7 @@ describe("Chấm công & OT", () => {
       updated_count: 1,
       items: [{ ...ATT_ROW, payroll_item_id: 9, actual_days: 13, ot_hours: 4, gross_salary: 20000000, net_salary: 18000000 }],
     });
-    renderApp("/admin/cham-cong?ky=2");
+    renderApp("/ke-toan/cham-cong?ky=2");
     const user = userEvent.setup();
     expect(await screen.findByRole("heading", { name: "Chấm công & OT" })).toBeInTheDocument();
     const days = await screen.findByLabelText("Ngày công của Trần Thị Bình");
@@ -152,21 +180,21 @@ describe("Chấm công & OT", () => {
     }]));
   });
 
-  it("không cung cấp ô sửa ngày công cho admin", async () => {
-    api.me.mockResolvedValue({ user: ADMIN });
+  it("không cung cấp ô sửa ngày công cho kế toán", async () => {
+    api.me.mockResolvedValue({ user: PAYROLL_USER });
     api.payrollAttendance.mockResolvedValue({
       period: { id: 2, month_year: "2026-11", standard_days: 22, status: "DRAFT" },
       items: [{ ...ATT_ROW, actual_days: 13 }],
     });
-    renderApp("/admin/cham-cong");
+    renderApp("/ke-toan/cham-cong");
     const days = await screen.findByLabelText("Ngày công của Trần Thị Bình");
     expect(days.tagName).not.toBe("INPUT");
     expect(days).toHaveTextContent("13");
     expect(api.saveAttendance).not.toHaveBeenCalled();
   });
 
-  it("admin có thể xem lý do và giá trị trước/sau trong lịch sử lương", async () => {
-    api.me.mockResolvedValue({ user: ADMIN });
+  it("kế toán có thể xem lý do và giá trị trước/sau trong lịch sử lương", async () => {
+    api.me.mockResolvedValue({ user: PAYROLL_USER });
     const period = { id: 2, month_year: "2026-11", standard_days: 22, status: "DRAFT" };
     api.payrollAttendance.mockResolvedValue({
       period,
@@ -175,7 +203,7 @@ describe("Chấm công & OT", () => {
     api.payrollChanges.mockResolvedValue([{
       id: 1,
       change_type: "INPUT_UPDATE",
-      changed_by_name: ADMIN.full_name,
+      changed_by_name: PAYROLL_USER.full_name,
       created_at: "2026-11-20 09:00:00",
       reason: "Điều chỉnh OT theo xác nhận quản lý",
       previous_actual_days: 12,
@@ -193,7 +221,7 @@ describe("Chấm công & OT", () => {
       previous_net_salary: 17425000,
       net_salary: 18425000,
     }]);
-    renderApp("/admin/cham-cong?ky=2");
+    renderApp("/ke-toan/cham-cong?ky=2");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Xem lịch sử lương của Trần Thị Bình" }));
     expect(await screen.findByText("Điều chỉnh OT theo xác nhận quản lý")).toBeInTheDocument();
@@ -301,19 +329,19 @@ describe("Nghỉ phép", () => {
     expect(await screen.findByText(/005_leave_requests\.sql/)).toBeInTheDocument();
   });
 
-  it("admin duyệt đơn chờ", async () => {
-    api.me.mockResolvedValue({ user: ADMIN });
+  it("nhân sự duyệt đơn chờ", async () => {
+    api.me.mockResolvedValue({ user: HR_USER });
     api.reviewLeave.mockResolvedValue({ ...LEAVE_REQ, status: "APPROVED" });
-    renderApp("/admin/nghi-phep");
+    renderApp("/nhan-su/nghi-phep");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Duyệt đơn của Trần Thị Bình" }));
     await waitFor(() => expect(api.reviewLeave).toHaveBeenCalledWith(7, "APPROVED", undefined));
   });
 
-  it("admin từ chối phải ghi lý do", async () => {
-    api.me.mockResolvedValue({ user: ADMIN });
+  it("nhân sự từ chối phải ghi lý do", async () => {
+    api.me.mockResolvedValue({ user: HR_USER });
     api.reviewLeave.mockResolvedValue({ ...LEAVE_REQ, status: "REJECTED" });
-    renderApp("/admin/nghi-phep");
+    renderApp("/nhan-su/nghi-phep");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Từ chối đơn của Trần Thị Bình" }));
     await user.click(await screen.findByRole("button", { name: /Từ chối đơn$/ }));
@@ -327,9 +355,9 @@ describe("Nghỉ phép", () => {
 
 describe("Điều chỉnh lương", () => {
   it("yêu cầu phụ cấp cố định khi tạo hợp đồng và chấp nhận giá trị 0", async () => {
-    api.me.mockResolvedValue({ user: ADMIN });
+    api.me.mockResolvedValue({ user: HR_USER });
     api.createEmployee.mockResolvedValue({ id: 3 });
-    renderApp("/admin/nhan-vien?moi=1");
+    renderApp("/nhan-su/nhan-vien?moi=1");
 
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Họ và tên"), "Nguyễn Thị Mai");
@@ -355,12 +383,12 @@ describe("Điều chỉnh lương", () => {
     nextMonthDate.setDate(1);
     nextMonthDate.setMonth(nextMonthDate.getMonth() + 1);
     const effectiveMonth = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, "0")}`;
-    api.me.mockResolvedValue({ user: ADMIN });
+    api.me.mockResolvedValue({ user: HR_USER });
     api.contracts.mockResolvedValue([{
       id: 1,
-      full_name: ADMIN.full_name,
-      employee_code: ADMIN.employee_code,
-      department: ADMIN.department,
+      full_name: HR_USER.full_name,
+      employee_code: HR_USER.employee_code,
+      department: HR_USER.department,
       base_salary: 25000000,
       insurance_salary: 20000000,
       allowance: 3000000,
@@ -369,10 +397,10 @@ describe("Điều chỉnh lương", () => {
     }]);
     api.salaryAdjustments.mockResolvedValue([]);
     api.createSalaryAdjustment.mockResolvedValue({ id: 1, effective_month: effectiveMonth });
-    renderApp("/admin/hop-dong");
+    renderApp("/nhan-su/hop-dong");
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: `Điều chỉnh lương của ${ADMIN.full_name}` }));
+    await user.click(await screen.findByRole("button", { name: `Điều chỉnh lương của ${HR_USER.full_name}` }));
     await user.clear(screen.getByLabelText("Lương cơ bản (₫)"));
     await user.type(screen.getByLabelText("Lương cơ bản (₫)"), "26000000");
     await user.click(screen.getByRole("button", { name: "Ghi nhận điều chỉnh" }));

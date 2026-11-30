@@ -5,7 +5,7 @@ import { CornerDownLeft, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/animate-ui/components/radix/dialog";
 import { Highlight, HighlightItem } from "@/components/animate-ui/primitives/effects/highlight";
 import { PersonAvatar } from "@/components/app/kit";
-import { useAuth } from "@/hooks/use-auth";
+import { hasRole, useAuth } from "@/hooks/use-auth";
 import { api } from "@/lib/api";
 
 const normalize = (s) =>
@@ -21,15 +21,15 @@ function SpotlightBody({ items, onClose }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const isAdmin = user?.role === "ADMIN";
-  const employeesQuery = useQuery({ queryKey: ["employees"], queryFn: api.employees, enabled: isAdmin });
+  const canManageEmployees = hasRole(user, "HR");
+  const employeesQuery = useQuery({ queryKey: ["employees"], queryFn: api.employees, enabled: canManageEmployees });
 
   const results = useMemo(() => {
     const q = normalize(query.trim());
     const pages = items
       .filter((i) => !q || normalize(i.label).includes(q))
       .map((i) => ({ id: `page:${i.to}`, kind: "Trang", label: i.label, icon: i.icon, to: i.to }));
-    const people = isAdmin && q
+    const people = canManageEmployees && q
       ? (employeesQuery.data ?? [])
           .filter((e) => [e.full_name, e.employee_code, e.email, e.department].some((v) => normalize(v).includes(q)))
           .slice(0, 6)
@@ -39,11 +39,11 @@ function SpotlightBody({ items, onClose }) {
             label: e.full_name,
             sub: `${e.employee_code} · ${e.position} · ${e.department}`,
             person: e,
-            to: `/admin/nhan-vien?xem=${e.id}`,
+            to: `/nhan-su/nhan-vien?xem=${e.id}`,
           }))
       : [];
     return [...pages, ...people];
-  }, [query, items, isAdmin, employeesQuery.data]);
+  }, [query, items, canManageEmployees, employeesQuery.data]);
 
   const go = (r) => {
     if (!r) return;
@@ -78,7 +78,7 @@ function SpotlightBody({ items, onClose }) {
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          placeholder={isAdmin ? "Tìm trang hoặc nhân viên…" : "Tìm trang…"}
+          placeholder={canManageEmployees ? "Tìm trang hoặc nhân viên…" : "Tìm trang…"}
           aria-label="Tìm nhanh"
           role="combobox"
           aria-expanded="true"

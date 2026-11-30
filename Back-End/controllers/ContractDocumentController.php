@@ -6,7 +6,7 @@ require_once __DIR__ . '/../services/ContractIntake.php';
 require_once __DIR__ . '/../services/ContractValidator.php';
 
 /**
- * Hồ sơ hợp đồng (ADMIN / nhân sự).
+ * Hồ sơ hợp đồng (HR).
  * Tài khoản nhân viên CHỈ được tạo khi duyệt một hồ sơ hợp đồng hợp lệ, đủ thông tin và có bản scan đối chiếu.
  */
 class ContractDocumentController
@@ -16,7 +16,7 @@ class ContractDocumentController
     /** GET contracts/template — mẫu hợp đồng trống. */
     public function template()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('HR')) {
             return;
         }
         $bytes = ContractTemplate::build([
@@ -37,7 +37,7 @@ class ContractDocumentController
     /** GET contracts/documents?status= */
     public function index()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('HR')) {
             return;
         }
         $status = $_GET['status'] ?? null;
@@ -48,7 +48,7 @@ class ContractDocumentController
     /** GET contracts/documents/show?id= */
     public function show()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('HR')) {
             return;
         }
         $doc = (new ContractDocumentModel())->find((int) ($_GET['id'] ?? 0));
@@ -61,7 +61,7 @@ class ContractDocumentController
     /** POST contracts/documents/upload (multipart: contract, scan?) */
     public function upload()
     {
-        if (!require_method('POST') || !require_auth('ADMIN')) {
+        if (!require_method('POST') || !require_permission('HR')) {
             return;
         }
         try {
@@ -75,7 +75,7 @@ class ContractDocumentController
     /** POST contracts/documents/scan (multipart: id, scan) — nhân sự bổ sung bản scan đã đối chiếu. */
     public function attachScan()
     {
-        if (!require_method('POST') || !require_auth('ADMIN')) {
+        if (!require_method('POST') || !require_permission('HR')) {
             return;
         }
         $model = new ContractDocumentModel();
@@ -104,7 +104,7 @@ class ContractDocumentController
     /** GET contracts/documents/file?id=&kind=scan|docx */
     public function file()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('HR')) {
             return;
         }
         $doc = (new ContractDocumentModel())->find((int) ($_GET['id'] ?? 0));
@@ -129,7 +129,7 @@ class ContractDocumentController
     /** POST contracts/documents/approve { id, note } — tạo tài khoản + hợp đồng từ dữ liệu đã đọc. */
     public function approve()
     {
-        if (!require_method('POST') || !require_auth('ADMIN')) {
+        if (!require_method('POST') || !require_permission('HR')) {
             return;
         }
         $in = read_json_body() ?? [];
@@ -185,7 +185,7 @@ class ContractDocumentController
     /** POST contracts/documents/reject { id, note } */
     public function reject()
     {
-        if (!require_method('POST') || !require_auth('ADMIN')) {
+        if (!require_method('POST') || !require_permission('HR')) {
             return;
         }
         $in = read_json_body() ?? [];

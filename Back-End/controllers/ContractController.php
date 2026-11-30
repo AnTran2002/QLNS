@@ -17,7 +17,7 @@ class ContractController
      */
     public function index()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('HR')) {
             return;
         }
 
@@ -36,7 +36,7 @@ class ContractController
      */
     public function show($id = null)
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('HR')) {
             return;
         }
 
@@ -61,7 +61,7 @@ class ContractController
     /** Không cho sửa trực tiếp thông tin lương của hợp đồng đã lưu. */
     public function update($id = null)
     {
-        if (!require_method('PUT', 'POST', 'PATCH') || !require_auth('ADMIN')) {
+        if (!require_method('PUT', 'POST', 'PATCH') || !require_permission('HR')) {
             return;
         }
 
@@ -79,7 +79,7 @@ class ContractController
             header('Allow: GET, POST');
             return json_response(405, null, 'Phương thức không được hỗ trợ');
         }
-        if (!require_auth('ADMIN')) {
+        if (!require_permission('HR')) {
             return;
         }
 

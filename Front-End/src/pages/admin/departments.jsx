@@ -24,7 +24,7 @@ export default function DepartmentsPage() {
         title="Phòng ban"
         description="Quy mô, trạng thái và quỹ lương hợp đồng của từng phòng — tổng hợp từ hồ sơ nhân viên."
         actions={
-          <Link to="/admin/nhan-vien" className="group inline-flex items-center text-[15px] text-link">
+          <Link to="/nhan-su/nhan-vien" className="group inline-flex items-center text-[15px] text-link">
             Quản lý hồ sơ nhân viên <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
         }
@@ -89,7 +89,7 @@ export default function DepartmentsPage() {
                   {g.members.map((m) => (
                     <li key={m.id}>
                       <Link
-                        to={`/admin/nhan-vien?xem=${m.id}`}
+                        to={`/nhan-su/nhan-vien?xem=${m.id}`}
                         className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-muted/60"
                       >
                         <span className="grid min-w-0 flex-1">

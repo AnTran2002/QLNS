@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Hồ sơ của chính người đang đăng nhập (ADMIN hoặc EMPLOYEE).
+ * Hồ sơ cá nhân của người đang đăng nhập (mọi tài khoản).
  */
 class ProfileController
 {

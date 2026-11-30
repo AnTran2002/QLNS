@@ -27,7 +27,7 @@ class LeaveRequestModel extends BaseModel
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /** Toàn bộ đơn (ADMIN); đơn chờ duyệt lên đầu, sắp theo ngày nghỉ gần nhất. */
+    /** Toàn bộ đơn (HR); đơn chờ duyệt lên đầu, sắp theo ngày nghỉ gần nhất. */
     public function findAll(?string $status = null): array
     {
         $where  = $status ? ' WHERE l.status = :status' : '';

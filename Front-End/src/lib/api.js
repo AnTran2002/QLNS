@@ -52,6 +52,9 @@ async function callApi(action, { method = "GET", data, params, timeout } = {}) {
 export const payslipDownloadUrl = (periodId) =>
   `${API_BASE_URL.replace(/\/$/, "")}/?action=payroll/payslip/download&period_id=${encodeURIComponent(periodId)}`;
 
+export const payrollExportUrl = (periodId) =>
+  `${API_BASE_URL.replace(/\/$/, "")}/?action=payroll/export&period_id=${encodeURIComponent(periodId)}`;
+
 /** URL tuyệt đối tới một action của Back-End (dùng cho link tải file — cùng origin nên gửi kèm cookie). */
 export const apiFileUrl = (action, params = {}) => {
   const q = new URLSearchParams({ action, ...params });
@@ -182,7 +185,7 @@ export const api = {
   /** `avatar` là data URL (đã thu nhỏ) hoặc null để xoá. */
   updateAvatar: (avatar) => callApi("profile/avatar", { method: "POST", data: { avatar } }),
 
-  // ---- Quản lý nhân viên (ADMIN) ----
+  // ---- Quản lý nhân viên (HR) ----
   employees: () => callApi("employees").then(toNumberList),
   createEmployee: (e) => callApi("employees/create", { method: "POST", data: employeePayload(e) }),
   updateEmployee: (id, e) =>
@@ -206,9 +209,10 @@ export const api = {
       },
     }).then(toNumbers),
 
-  // ---- Bảng lương (PayrollController, ADMIN) ----
+  // ---- Bảng lương (ACCOUNTANT) ----
   payrollPeriods: () => callApi("payroll/periods").then(toNumberList),
   payrollItems: (periodId) => callApi("payroll/items", { params: { period_id: periodId } }),
+  payrollRoster: () => callApi("payroll/roster").then(toNumberList),
 
   // ---- Chấm công & OT ----
   /** Tạo kỳ lương mới (Tháng/Năm) — month_year dạng "YYYY-MM". */

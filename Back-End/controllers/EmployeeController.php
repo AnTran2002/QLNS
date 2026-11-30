@@ -17,7 +17,7 @@ class EmployeeController
      */
     public function dashboard()
     {
-        if (!require_auth('EMPLOYEE')) {
+        if (!require_auth()) {
             return;
         }
 
@@ -61,7 +61,7 @@ class EmployeeController
                 'full_name'     => $user['full_name'],
                 'email'         => $user['email'],
                 'employee_code' => $user['employee_code'],
-                'role'          => $user['role'],
+                'roles'         => $userModel->getAccessRoles((int) $userId),
                 'department'    => $user['department'],
                 'position'      => $user['position'],
                 'status'        => $user['status'],
@@ -116,7 +116,7 @@ class EmployeeController
      */
     public function attendance()
     {
-        if (!require_auth('EMPLOYEE')) {
+        if (!require_auth()) {
             return;
         }
 
@@ -161,7 +161,7 @@ class EmployeeController
     }
 
     /* =====================================================================
-     *  API CHO ADMIN — quản lý nhân viên + hợp đồng
+     *  API CHO HR — quản lý nhân viên + hồ sơ
      * ===================================================================== */
 
     /**
@@ -169,7 +169,7 @@ class EmployeeController
      */
     public function index()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('HR')) {
             return;
         }
 
@@ -182,7 +182,7 @@ class EmployeeController
      */
     public function show()
     {
-        if (!require_method('GET') || !require_auth('ADMIN')) {
+        if (!require_method('GET') || !require_permission('HR')) {
             return;
         }
 
@@ -205,7 +205,7 @@ class EmployeeController
      */
     public function store()
     {
-        if (!require_method('POST') || !require_auth('ADMIN')) {
+        if (!require_method('POST') || !require_permission('HR')) {
             return;
         }
 
@@ -246,7 +246,7 @@ class EmployeeController
      */
     public function payrollEstimate()
     {
-        if (!require_method('GET') || !require_auth('EMPLOYEE')) {
+        if (!require_method('GET') || !require_auth()) {
             return;
         }
         $userId = (int) $_SESSION['user_id'];
@@ -328,7 +328,7 @@ class EmployeeController
      */
     public function update()
     {
-        if (!require_method('PUT', 'POST') || !require_auth('ADMIN')) {
+        if (!require_method('PUT', 'POST') || !require_permission('HR')) {
             return;
         }
 
@@ -373,7 +373,7 @@ class EmployeeController
      */
     public function destroy()
     {
-        if (!require_method('DELETE', 'POST') || !require_auth('ADMIN')) {
+        if (!require_method('DELETE', 'POST') || !require_permission('HR')) {
             return;
         }
 
@@ -476,12 +476,17 @@ class EmployeeController
     /** Ép kiểu số để Front-End nhận number thay vì string. */
     private function formatEmployee(array $row): array
     {
+        $roles = json_decode($row['access_roles'] ?? '[]', true);
+        if (!is_array($roles)) {
+            $roles = [];
+        }
+
         return [
             'id'               => (int) $row['id'],
             'employee_code'    => $row['employee_code'],
             'full_name'        => $row['full_name'],
             'email'            => $row['email'],
-            'role'             => $row['role'],
+            'roles'            => array_values(array_merge(['EMPLOYEE'], $roles)),
             'department'       => $row['department'],
             'position'         => $row['position'],
             'status'           => $row['status'],

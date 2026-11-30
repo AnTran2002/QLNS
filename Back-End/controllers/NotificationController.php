@@ -4,7 +4,7 @@ class NotificationController
 {
     public function mine()
     {
-        if (!require_method('GET') || !require_auth('EMPLOYEE')) {
+        if (!require_method('GET') || !require_auth()) {
             return;
         }
         $model = new NotificationModel();
@@ -25,7 +25,7 @@ class NotificationController
 
     public function read()
     {
-        if (!require_method('POST') || !require_auth('EMPLOYEE')) {
+        if (!require_method('POST') || !require_auth()) {
             return;
         }
         $input = read_json_body() ?? [];

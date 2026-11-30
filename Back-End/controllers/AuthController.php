@@ -42,8 +42,8 @@ class AuthController
         // Set session
         session_regenerate_id(true);
         $_SESSION['user_id'] = $user['id'];
-        $_SESSION['role']    = $user['role'];
         $_SESSION['token']   = bin2hex(random_bytes(32));
+        $user['roles'] = $userModel->getAccessRoles((int) $user['id']);
 
         // Never expose credentials or bank-account information in the login response.
         unset(
@@ -91,6 +91,7 @@ class AuthController
             echo json_encode(['success' => false, 'data' => null, 'message' => 'Không tìm thấy người dùng']);
             return;
         }
+        $user['roles'] = $userModel->getAccessRoles((int) $_SESSION['user_id']);
 
         http_response_code(200);
         echo json_encode([

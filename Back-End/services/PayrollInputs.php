@@ -155,7 +155,7 @@ class PayrollInputs extends BaseModel
         foreach ($stmt->fetchAll() as $r) {
             $uid = (int) $r['user_id'];
             $a = &$this->attendance[$uid];
-            $a ??= ['worked' => 0, 'late' => 0, 'remote' => 0, 'absent' => 0, 'ot_weekend' => 0.0, 'ot_holiday' => 0.0, 'ot_total' => 0.0, 'worked_holiday_dates' => []];
+            $a ??= ['worked' => 0, 'late' => 0, 'remote' => 0, 'absent' => 0, 'ot_weekend' => 0.0, 'ot_holiday' => 0.0, 'ot_total' => 0.0, 'worked_holiday_dates' => [], 'leave_dates' => []];
             $date = $r['work_date'];
             $isHoliday = isset($this->holidays[$date]);
             if (in_array($r['status'], ['PRESENT', 'LATE', 'REMOTE'], true)) {
@@ -169,6 +169,9 @@ class PayrollInputs extends BaseModel
             }
             if ($r['status'] === 'REMOTE') {
                 $a['remote']++;
+            }
+            if ($r['status'] === 'LEAVE' && self::isWeekday($date) && !$isHoliday) {
+                $a['leave_dates'][$date] = true;
             }
             if ($r['status'] === 'ABSENT') {
                 $a['absent']++;
@@ -185,6 +188,7 @@ class PayrollInputs extends BaseModel
             unset($a);
         }
 
+        $leaveRequestDates = [];
         if ($this->tableExists('leave_requests')) {
             $stmt = $this->db->prepare(
                 "SELECT user_id, type, start_date, end_date
@@ -195,15 +199,25 @@ class PayrollInputs extends BaseModel
             foreach ($stmt->fetchAll() as $l) {
                 $from = max($l['start_date'], $start);
                 $to = min($l['end_date'], $this->throughDate);
+                $uid = (int) $l['user_id'];
                 $days = 0;
                 for ($d = new DateTimeImmutable($from); $d->format('Y-m-d') <= $to; $d = $d->modify('+1 day')) {
                     $iso = $d->format('Y-m-d');
                     if (self::isWeekday($iso) && !isset($this->holidays[$iso])) {
                         $days++;
+                        $leaveRequestDates[$uid][$iso] = true;
                     }
                 }
-                $uid = (int) $l['user_id'];
                 $this->leave[$uid][$l['type']] = ($this->leave[$uid][$l['type']] ?? 0) + $days;
+            }
+        }
+
+        // Bổ sung các ngày LEAVE từ bảng chấm công chưa có đơn nghỉ phép tương ứng (dữ liệu seed/chấm công trực tiếp).
+        foreach ($this->attendance as $uid => $att) {
+            foreach ($att['leave_dates'] ?? [] as $iso => $_) {
+                if (!isset($leaveRequestDates[$uid][$iso])) {
+                    $this->leave[$uid]['ANNUAL'] = ($this->leave[$uid]['ANNUAL'] ?? 0) + 1;
+                }
             }
         }
 
