@@ -188,7 +188,7 @@ export const api = {
   // ---- Quản lý nhân viên (HR) ----
   employees: () => callApi("employees").then(toNumberList),
   updateEmployee: (id, e) =>
-    callApi("employees/update", { method: "PUT", params: { id }, data: employeePayload(e, false) }),
+    callApi("employees/update", { method: "PUT", params: { id }, data: { ...employeePayload(e, false), reason: String(e.reason ?? "").trim() } }),
   deleteEmployee: (id) => callApi("employees/delete", { method: "DELETE", params: { id } }),
   /** Nhật ký chỉnh sửa hồ sơ: [{ id, field, old_value, new_value, changed_at, changed_by_name, changed_by_code }] */
   employeeHistory: (id) => callApi("employees/history", { params: { id } }),

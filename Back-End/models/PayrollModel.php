@@ -55,6 +55,7 @@ class PayrollModel extends BaseModel {
              )
              " . SalaryAdjustmentSql::effectiveJoin('c', 'sa', 'payroll_period.month_year') . "
              LEFT JOIN payroll_items pi ON pi.user_id = u.id AND pi.period_id = :period_id
+             WHERE COALESCE(u.joined_at, DATE(u.created_at)) <= LAST_DAY(CONCAT(payroll_period.month_year, '-01'))
              ORDER BY u.employee_code"
         );
         $stmt->execute(['period_for_salary' => $periodId, 'period_id' => $periodId]);

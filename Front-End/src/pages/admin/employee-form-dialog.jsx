@@ -13,6 +13,7 @@ import {
 } from "@/components/animate-ui/components/radix/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormError, LoadingState } from "@/components/app/kit";
 import { api } from "@/lib/api";
@@ -48,6 +49,8 @@ function Field({ label, htmlFor, hint, children, className }) {
 
 /** Kiểm tra phía client — cùng quy tắc với EmployeeController::update() */
 function validate(f) {
+  const reason = String(f.reason ?? "").trim();
+  if (reason.length < 10 || reason.length > 500) return "Vui lòng nhập lý do thay đổi hồ sơ (10–500 ký tự)";
   for (const [key, label, max] of [
     ["department", "Phòng ban", 100],
     ["position", "Chức danh", 100],
@@ -103,6 +106,9 @@ function ProfileHistory({ employeeId }) {
               <p className="text-[12px] text-muted-foreground">
                 Người sửa: {h.changed_by_name ?? "Không rõ"}{h.changed_by_code ? ` (${h.changed_by_code})` : ""}
               </p>
+              <p className="text-[12px] text-muted-foreground">
+                Lý do: {h.reason || "(không ghi)"}
+              </p>
             </li>
           ))}
         </ul>
@@ -121,6 +127,7 @@ function EmployeeForm({ employee, onDone }) {
     position: employee.position ?? "",
     status: employee.status || DEFAULT_STATUS,
     joined_at: employee.joined_at ?? "",
+    reason: "",
   }));
   const [error, setError] = useState("");
   const meta = useMeta();
@@ -194,6 +201,18 @@ function EmployeeForm({ employee, onDone }) {
       </div>
 
       <ProfileHistory employeeId={employee.id} />
+
+      <div className="space-y-2">
+        <Label htmlFor="reason">Lý do thay đổi <span className="text-destructive">*</span></Label>
+        <Textarea
+          id="reason"
+          value={form.reason}
+          onChange={set("reason")}
+          maxLength={500}
+          placeholder="Nêu rõ căn cứ thay đổi (10–500 ký tự), ví dụ: điều chuyển phòng ban theo quyết định ngày ..."
+        />
+        <p className="text-[12px] text-muted-foreground">Bắt buộc. Lý do được lưu cùng lịch sử chỉnh sửa.</p>
+      </div>
 
       <FormError message={error} />
 

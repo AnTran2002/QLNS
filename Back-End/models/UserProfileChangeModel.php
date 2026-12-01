@@ -9,11 +9,11 @@ class UserProfileChangeModel extends BaseModel
     public const TRACKED_FIELDS = ['department', 'position', 'status', 'joined_at'];
 
     /** @param array<int, array{field: string, old_value: string, new_value: string}> $changes */
-    public function recordChanges(int $userId, int $changedBy, array $changes): void
+    public function recordChanges(int $userId, int $changedBy, array $changes, string $reason): void
     {
         $stmt = $this->db->prepare(
-            "INSERT INTO {$this->table} (user_id, changed_by, field, old_value, new_value)
-             VALUES (:user_id, :changed_by, :field, :old_value, :new_value)"
+            "INSERT INTO {$this->table} (user_id, changed_by, field, old_value, new_value, reason)
+             VALUES (:user_id, :changed_by, :field, :old_value, :new_value, :reason)"
         );
         foreach ($changes as $change) {
             $stmt->execute([
@@ -22,6 +22,7 @@ class UserProfileChangeModel extends BaseModel
                 'field'      => $change['field'],
                 'old_value'  => $change['old_value'] === '' ? null : $change['old_value'],
                 'new_value'  => $change['new_value'] === '' ? null : $change['new_value'],
+                'reason'     => $reason,
             ]);
         }
     }
@@ -30,7 +31,7 @@ class UserProfileChangeModel extends BaseModel
     public function forUser(int $userId): array
     {
         $stmt = $this->db->prepare(
-            "SELECT c.id, c.field, c.old_value, c.new_value, c.changed_at, c.changed_by,
+            "SELECT c.id, c.field, c.old_value, c.new_value, c.reason, c.changed_at, c.changed_by,
                     u.full_name AS changed_by_name, u.employee_code AS changed_by_code
              FROM {$this->table} c
              LEFT JOIN users u ON u.id = c.changed_by

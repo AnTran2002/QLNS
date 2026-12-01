@@ -301,6 +301,7 @@ CREATE TABLE `user_profile_changes` (
   `field` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `old_value` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `new_value` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `reason` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   KEY `idx_profile_changes_user` (`user_id`,`changed_at`),
   KEY `idx_profile_changes_actor` (`changed_by`),

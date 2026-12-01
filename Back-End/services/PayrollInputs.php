@@ -109,7 +109,8 @@ class PayrollInputs extends BaseModel
     /** Công chuẩn = số ngày thứ 2–6 trong tháng trừ ngày lễ rơi vào thứ 2–6. */
     public function standardDays(): int
     {
-        return $this->countWorkdays($this->month . '-01', (new DateTimeImmutable($this->month . '-01'))->modify('last day of this month')->format('Y-m-d'));
+        // Một nguồn duy nhất cho công chuẩn: PublicHolidays (thứ 2–6 trừ ngày nghỉ lễ).
+        return PublicHolidays::workdaysInMonth($this->db, $this->month);
     }
 
     /** Số ngày làm việc còn lại sau mốc tính (dùng để dự kiến lương cả tháng). */

@@ -175,8 +175,9 @@ export default function LoginPage() {
                   <p>Tài khoản mẫu · chỉ hiện khi chạy dev · mật khẩu <span className="font-mono text-foreground">123456</span></p>
                   <div className="flex gap-2">
                     {[
-                      { code: "NV001", label: "Quản trị" },
-                      { code: "NV002", label: "Nhân viên" },
+                      { code: "NV001", label: "Nhân sự (HR)" },
+                      { code: "NV006", label: "Kế toán" },
+                      { code: "NV011", label: "Nhân viên" },
                     ].map((d) => (
                       <button
                         key={d.code}

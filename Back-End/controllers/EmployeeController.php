@@ -134,10 +134,13 @@ class EmployeeController
             ], 'Chưa có bảng chấm công theo ngày — hãy chạy migration 004_avatar_daily_attendance.sql');
         }
 
-        $months = $model->monthsByUser($userId);
+        // Tháng hiện tại luôn có trong danh sách và là tháng mặc định, kể cả khi chưa có bản ghi chấm công.
+        $currentMonth = date('Y-m');
+        $months = array_values(array_unique(array_merge([$currentMonth], $model->monthsByUser($userId))));
+        rsort($months);
         $month  = $_GET['month'] ?? null;
         if (!is_string($month) || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
-            $month = $months[0] ?? date('Y-m');
+            $month = $currentMonth;
         }
 
         $records = array_map(fn ($r) => [
@@ -231,7 +234,8 @@ class EmployeeController
         }
 
         $inputs = new PayrollInputs($month);
-        $standardDays = $period ? (int) $period['standard_days'] : $inputs->standardDays();
+        // Công chuẩn luôn lấy từ lịch (cùng nguồn với bảng lương), không dùng số lưu của kỳ.
+        $standardDays = $inputs->standardDays();
         $periodItem = $period && $period['status'] === 'DRAFT'
             ? $payrollModel->getByPeriodAndUser((int) $period['id'], $userId)
             : null;
@@ -246,7 +250,7 @@ class EmployeeController
             'month'              => $month,
             'through_date'       => $inputs->throughDate(),
             'standard_days'      => $standardDays,
-            'standard_days_source' => $period ? 'period' : 'calendar',
+            'standard_days_source' => 'calendar',
             'worked_days'        => $inputs->actualDays($userId),
             'remaining_workdays' => $remaining,
             'ot_hours'           => $otHours,
@@ -314,6 +318,12 @@ class EmployeeController
             return json_response(422, null, $error);
         }
 
+        // Lý do thay đổi là bắt buộc với mọi lần sửa hồ sơ (lưu kèm nhật ký).
+        $reason = trim((string) ($input['reason'] ?? ''));
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            return json_response(422, null, 'Vui lòng nhập lý do thay đổi hồ sơ (10–500 ký tự)');
+        }
+
         foreach (self::LOCKED_FIELDS as $field) {
             if ($data[$field] !== (string) $current[$field]) {
                 return json_response(422, null, 'Mã nhân viên, họ tên và email không được sửa');
@@ -344,7 +354,7 @@ class EmployeeController
             $userModel->beginTransaction();
             $userModel->update($id, $data);
             if ($changes) {
-                (new UserProfileChangeModel())->recordChanges($id, (int) $_SESSION['user_id'], $changes);
+                (new UserProfileChangeModel())->recordChanges($id, (int) $_SESSION['user_id'], $changes, $reason);
             }
             $userModel->commit();
         } catch (Throwable $e) {
@@ -375,6 +385,7 @@ class EmployeeController
             'field'           => $r['field'],
             'old_value'       => $r['old_value'],
             'new_value'       => $r['new_value'],
+            'reason'          => $r['reason'],
             'changed_at'      => $r['changed_at'],
             'changed_by'      => $r['changed_by'] !== null ? (int) $r['changed_by'] : null,
             'changed_by_name' => $r['changed_by_name'],
