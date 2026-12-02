@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/PayrollConfig.php';
+require_once __DIR__ . '/ContractAllowance.php';
 require_once __DIR__ . '/LeavePolicy.php';
 require_once __DIR__ . '/SickLeavePolicy.php';
 require_once __DIR__ . '/OvertimePolicy.php';
@@ -58,6 +59,7 @@ final class PolicyFacts
                 LeavePolicy::BASE_ANNUAL_DAYS, LeavePolicy::SENIORITY_STEP_YEARS, LeavePolicy::MAX_WORKDAYS, PayrollConfig::MIN_ANNUAL_LEAVE_DAYS
             )],
             ['title' => 'Quy tắc hệ thống › Nghỉ việc riêng có lương', 'body' => self::personalEvents()],
+            ['title' => 'Quy tắc hệ thống › Phụ cấp và trợ cấp của công ty', 'body' => self::allowances()],
             ['title' => 'Quy tắc hệ thống › Ốm đau và trợ cấp', 'body' => sprintf(
                 "Trợ cấp ốm đau bằng %d%% lương đóng bảo hiểm theo ngày công.\n"
                 . 'Số ngày ốm được hưởng trong năm phụ thuộc số năm đóng BHXH: dưới 15 năm 30 ngày, từ 15 đến dưới 30 năm 40 ngày, từ 30 năm trở lên 60 ngày.',
@@ -91,6 +93,19 @@ final class PolicyFacts
             )],
         ];
         return array_merge($sections, self::screenGuide());
+    }
+
+    /** Các khoản phụ cấp và trợ cấp của công ty (số tiền cụ thể ghi trong hợp đồng từng nhân viên). */
+    private static function allowances(): string
+    {
+        $lines = [];
+        foreach (ContractAllowance::TYPES as $key => $label) {
+            $lines[] = '- ' . $label;
+        }
+        return "Phụ cấp cố định ghi trong hợp đồng, gồm các khoản:\n" . implode("\n", $lines) . "\n"
+            . 'Số tiền cụ thể của từng khoản do hợp đồng từng nhân viên quy định; HR xem và cập nhật trong hồ sơ hợp đồng.'
+            . "\nTrợ cấp ốm đau BHXH do quỹ BHXH chi trả (xem mục ốm đau), không phải phụ cấp của công ty."
+            . "\nHiện các khoản phụ cấp được tính là thu nhập chịu thuế TNCN; mức miễn thuế theo từng khoản đang chờ kế toán xác nhận.";
     }
 
     private static function personalEvents(): string

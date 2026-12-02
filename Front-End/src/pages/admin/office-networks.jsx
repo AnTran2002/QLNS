@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Wifi } from "lucide-react";
+import { Plus, RotateCcw, ScanFace, Wifi } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/animate-ui/components/buttons/button";
 import { EmptyState, ErrorState, FormError, LoadingState, PageHeader } from "@/components/app/kit";
@@ -18,6 +18,60 @@ export function validateOfficeNetwork({ label, cidr }) {
   if (label.trim().length < 3) return "Tên mạng cần ít nhất 3 ký tự";
   if (!isValidCidr(cidr)) return "IP hoặc dải CIDR không hợp lệ, ví dụ 203.0.113.0/24";
   return "";
+}
+
+/** HR đặt lại hồ sơ khuôn mặt của nhân viên (khi thay đổi lớn hoặc hồ sơ lỗi) để nhân viên đăng ký lại. */
+function FaceResetCard() {
+  const [employeeId, setEmployeeId] = useState("");
+  const employeesQuery = useQuery({ queryKey: ["employees", "list"], queryFn: api.employees });
+  const resetMutation = useMutation({
+    mutationFn: (userId) => api.resetFace(userId),
+    onSuccess: (data) => {
+      toast.success(data?.message ?? "Đã đặt lại hồ sơ khuôn mặt");
+      setEmployeeId("");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const employees = employeesQuery.data ?? [];
+  const selected = employees.find((e) => String(e.id) === employeeId);
+
+  function handleReset() {
+    if (!selected) return;
+    const ok = window.confirm(`Đặt lại hồ sơ khuôn mặt của ${selected.full_name}? Nhân viên phải đăng ký lại.`);
+    if (ok) resetMutation.mutate(selected.id);
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><ScanFace className="size-4" /> Đặt lại khuôn mặt nhân viên</CardTitle>
+        <CardDescription>
+          Dùng khi nhân viên thay đổi lớn về ngoại hình hoặc hồ sơ bị lỗi. Sau khi đặt lại, nhân viên đăng ký khuôn mặt mới.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
+        <div className="space-y-2">
+          <Label htmlFor="face-reset-employee">Nhân viên</Label>
+          <select
+            id="face-reset-employee"
+            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+            value={employeeId}
+            onChange={(e) => setEmployeeId(e.target.value)}
+          >
+            <option value="">Chọn nhân viên…</option>
+            {employees.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.full_name} ({e.employee_code})
+              </option>
+            ))}
+          </select>
+        </div>
+        <Button variant="outline" disabled={!selected || resetMutation.isPending} onClick={handleReset}>
+          <RotateCcw className="mr-2 size-4" /> {resetMutation.isPending ? "Đang đặt lại…" : "Đặt lại hồ sơ"}
+        </Button>
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function OfficeNetworksPage() {
@@ -68,6 +122,8 @@ export default function OfficeNetworksPage() {
           </CardContent>
         </Card>
       )}
+
+      <FaceResetCard />
 
       <Card>
         <CardHeader>

@@ -46,6 +46,14 @@ class FaceAttendanceModel extends BaseModel
         return $json === false ? null : json_decode((string) $json, true);
     }
 
+    /** Xoá hồ sơ khuôn mặt của một nhân viên. Trả về số dòng đã xoá. */
+    public function deleteTemplate(int $userId): int
+    {
+        $stmt = $this->db->prepare('DELETE FROM face_templates WHERE user_id = :u');
+        $stmt->execute(['u' => $userId]);
+        return $stmt->rowCount();
+    }
+
     public function enroll(int $userId, array $descriptor): void
     {
         $this->db->prepare(

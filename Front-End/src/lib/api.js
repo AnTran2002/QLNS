@@ -326,6 +326,8 @@ export const api = {
   chatDelete: (conversationId) => callApi("chat/delete", { method: "POST", data: { conversation_id: conversationId } }),
   /** Chấm ra làm từ xa/công tác, không cần OTP. */
   remoteCheckout: () => callApi("attendance/remote/checkout", { method: "POST" }),
+  /** HR đặt lại hồ sơ khuôn mặt của một nhân viên. */
+  resetFace: (userId) => callApi("attendance/face/reset", { method: "POST", data: { user_id: userId } }),
   officeNetworks: () => callApi("office/networks"),
   addOfficeNetwork: (data) => callApi("office/networks", { method: "POST", data }),
   /** HR: phiếu ngoại lệ cho phiếu đã quá hạn; người khác với người tạo phải duyệt. */

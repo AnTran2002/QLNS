@@ -51,7 +51,7 @@ const EmployeeAttendance = lazy(() => import("@/pages/employee/attendance"));
 const EmployeeTeam = lazy(() => import("@/pages/employee/team"));
 const EmployeeNotifications = lazy(() => import("@/pages/employee/notifications"));
 const EmployeeLeave = lazy(() => import("@/pages/employee/leave"));
-const PolyAssistant = lazy(() => import("@/components/chat/poly-assistant"));
+import PolyAssistant from "@/components/chat/poly-assistant";
 const ContractDocumentsPage = lazy(() => import("@/pages/admin/contract-documents"));
 const HrOverviewPage = lazy(() => import("@/pages/admin/hr-overview"));
 const AccountantOverviewPage = lazy(() => import("@/pages/admin/accountant-overview"));
@@ -225,9 +225,7 @@ export default function App() {
             {/* useTransitions: điều hướng chạy trong startTransition → hiệu ứng chuyển trang (View Transitions) */}
             <BrowserRouter useTransitions>
               <AppRoutes />
-              <Suspense fallback={null}>
-                <PolyAssistant />
-              </Suspense>
+              <PolyAssistant />
             </BrowserRouter>
             <Toaster />
           </AuthProvider>

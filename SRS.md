@@ -927,7 +927,8 @@ Bản demo có sẵn hai dòng `127.0.0.1/32` và `::1/128` để mô phỏng b�
 
 - Trình duyệt tải model nhận diện từ `/models`, chụp trung bình tối thiểu 3 khung hình và tính 128 số đặc trưng.
 - Ảnh không được gửi lên máy chủ và không được lưu. Chỉ lưu đặc trưng số và thời điểm đồng ý trong `face_templates`.
-- Đăng ký lại ghi đè hồ sơ cũ.
+- Đăng ký lại chỉ được thực hiện bằng chính khuôn mặt đã đăng ký: khuôn mặt mới phải khớp hồ sơ hiện có (khoảng cách dưới 0,6), nếu không bị từ chối với HTTP 403 `FACE_MISMATCH`. Hồ sơ cũ được giữ nguyên khi đăng ký lại thất bại.
+- Khi nhân viên thay đổi lớn (ví dụ đổi kiểu tóc, đeo kính) hoặc hồ sơ lỗi, HR đặt lại hồ sơ bằng `POST ?action=attendance/face/reset` với `user_id`. Sau đó nhân viên đăng ký mới. Nhân viên không tự đặt lại được (HTTP 403).
 - Khuôn mặt đã thuộc tài khoản khác (khoảng cách dưới 0.6) bị từ chối với HTTP 409 (`FACE_DUPLICATE`). Thông báo không tiết lộ tài khoản nào đang giữ khuôn mặt đó. Một người không thể có hai tài khoản cùng chấm công bằng khuôn mặt của mình. Trường hợp nhầm lẫn (anh em sinh đôi, người giống nhau) do HR xử lý.
 
 ### FR-19.3 Chấm vào, chấm ra
@@ -968,6 +969,7 @@ Bản demo có sẵn hai dòng `127.0.0.1/32` và `::1/128` để mô phỏng b�
 - **Hiểu ngữ cảnh:** câu hỏi chính sách gửi kèm vài lượt hội thoại gần nhất của đoạn chat, nên câu nối tiếp như "còn tháng 10 thì sao?" được hiểu đúng.
 - **Câu xã giao:** chào, cảm ơn, tạm biệt, "bạn là ai", "bạn làm được gì" được trả lời bằng mẫu, không gọi dịch vụ AI.
 - **Tìm tài liệu theo nghĩa:** mỗi mục tài liệu có embedding (`gemini-embedding-001`), lưu trong `Back-End/storage/policy_index.json`. Chỉ mục được xây bằng `php Back-End/database/build_policy_index.php`, cần chạy lại khi tài liệu thay đổi. Nếu không có chỉ mục hoặc embedding lỗi, hệ thống dùng tìm theo từ khoá. Mục có độ tương đồng dưới 0,62 không được đưa vào.
+- **Tốc độ:** câu hỏi cá nhân nhận diện bằng từ khoá không gọi AI. Câu hỏi chính sách dùng tối đa hai lượt gọi AI (tìm tài liệu theo nghĩa, và một lượt vừa phân loại vừa trả lời). Lỗi tạm thời (429, 503) được thử lại tối đa ba lần. Câu hỏi của người dùng hiện ngay trong đoạn chat trước khi có trạng thái suy nghĩ.
 - **Hiểu ý định câu hỏi cá nhân:** Gemini chỉ phân loại câu hỏi và tháng được nêu (nhận câu hỏi, không nhận dữ liệu của ai). Tháng nêu rõ trong câu hỏi luôn được ưu tiên. Nếu Gemini lỗi, dùng bộ phân loại theo từ khoá.
 - Các câu hỏi khác về chính sách được trả lời theo mục sau (Gemini).
 

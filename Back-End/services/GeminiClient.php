@@ -27,18 +27,14 @@ final class GeminiClient
      */
     public static function chat(string $systemPrompt, array $history, string $userMessage): string
     {
-        $contents = [];
-        foreach ($history as $turn) {
-            $contents[] = [
-                'role' => $turn['role'] === 'assistant' ? 'model' : 'user',
-                'parts' => [['text' => (string) $turn['content']]],
-            ];
-        }
-        $contents[] = ['role' => 'user', 'parts' => [['text' => $userMessage]]];
         $data = self::post(self::model() . ':generateContent', [
             'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
-            'contents' => $contents,
-            'generationConfig' => ['temperature' => 0.4, 'maxOutputTokens' => 1024],
+            'contents' => self::contents($history, $userMessage),
+            'generationConfig' => [
+                'temperature' => 0.4,
+                'maxOutputTokens' => 1024,
+                'thinkingConfig' => ['thinkingLevel' => 'minimal'],
+            ],
         ]);
         $text = self::text($data);
         if ($text === '') {
@@ -52,15 +48,18 @@ final class GeminiClient
      * Đầu ra JSON đúng lược đồ $schema (OpenAPI-style). Trả về mảng đã giải mã.
      * @throws RuntimeException
      */
-    public static function json(string $systemPrompt, string $userMessage, array $schema): array
+    public static function json(string $systemPrompt, string $userMessage, array $schema, array $history = []): array
     {
+        $contents = self::contents($history, $userMessage);
         $data = self::post(self::model() . ':generateContent', [
             'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
-            'contents' => [['role' => 'user', 'parts' => [['text' => $userMessage]]]],
+            'contents' => $contents,
             'generationConfig' => [
-                'temperature' => 0,
+                'temperature' => 0.2,
+                'maxOutputTokens' => 1500,
                 'responseMimeType' => 'application/json',
                 'responseSchema' => $schema,
+                'thinkingConfig' => ['thinkingLevel' => 'minimal'],
             ],
         ]);
         $decoded = json_decode(self::text($data), true);
@@ -129,23 +128,44 @@ final class GeminiClient
         if (!self::configured()) {
             throw new RuntimeException('Trợ lý chưa được cấu hình khoá API.');
         }
-        $ch = curl_init(self::BASE . $path);
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 45,
-            CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'x-goog-api-key: ' . GEMINI_API_KEY],
-        ]);
-        $raw = curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        $error = curl_error($ch);
-        curl_close($ch);
-        if ($raw === false || $status !== 200) {
-            error_log('[Gemini] ' . $path . ' HTTP ' . $status . ' ' . $error . ' ' . substr((string) $raw, 0, 300));
-            throw new RuntimeException('Trợ lý tạm thời không trả lời được. Thử lại sau.');
+        // Lỗi tạm thời (429 vượt tốc độ, 503 quá tải): thử lại tối đa 3 lần, giãn cách 1s rồi 2s.
+        for ($attempt = 1; ; $attempt++) {
+            $ch = curl_init(self::BASE . $path);
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 45,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'x-goog-api-key: ' . GEMINI_API_KEY],
+            ]);
+            $raw = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $error = curl_error($ch);
+            curl_close($ch);
+            if ($raw !== false && $status === 200) {
+                return json_decode((string) $raw, true) ?: [];
+            }
+            $transient = $raw === false || in_array($status, [429, 503], true);
+            if (!$transient || $attempt >= 3) {
+                error_log('[Gemini] ' . $path . ' HTTP ' . $status . ' ' . $error . ' ' . substr((string) $raw, 0, 300));
+                throw new RuntimeException('Trợ lý tạm thời không trả lời được. Thử lại sau.');
+            }
+            usleep($attempt * 1_000_000);
         }
-        return json_decode((string) $raw, true) ?: [];
+    }
+
+    /** Nội dung hội thoại: các lượt trước (cũ → mới) rồi tin nhắn hiện tại. */
+    private static function contents(array $history, string $userMessage): array
+    {
+        $contents = [];
+        foreach ($history as $turn) {
+            $contents[] = [
+                'role' => $turn['role'] === 'assistant' ? 'model' : 'user',
+                'parts' => [['text' => (string) $turn['content']]],
+            ];
+        }
+        $contents[] = ['role' => 'user', 'parts' => [['text' => $userMessage]]];
+        return $contents;
     }
 
     private static function text(array $data): string

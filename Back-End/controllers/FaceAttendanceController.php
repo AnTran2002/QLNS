@@ -42,6 +42,23 @@ class FaceAttendanceController
         json_response(201, ['id' => $id], 'Đã thêm mạng văn phòng');
     }
 
+    /** POST: HR đặt lại hồ sơ khuôn mặt của một nhân viên (khi thay đổi lớn hoặc hồ sơ lỗi). Body: {user_id}. */
+    public function reset()
+    {
+        if (!require_method('POST') || !require_permission('HR')) {
+            return;
+        }
+        $input = read_json_body() ?? [];
+        $userId = filter_var($input['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($userId === false || $userId === null) {
+            return json_response(422, null, 'Thiếu user_id');
+        }
+        if ((new FaceAttendanceModel())->deleteTemplate((int) $userId) === 0) {
+            return json_response(404, null, 'Nhân viên này chưa đăng ký khuôn mặt');
+        }
+        json_response(200, ['user_id' => (int) $userId], 'Đã đặt lại hồ sơ khuôn mặt. Nhân viên đăng ký lại được.');
+    }
+
     /** GET: trạng thái chấm công hôm nay, IP hiện tại có thuộc văn phòng không, đã đăng ký khuôn mặt chưa. */
     public function status()
     {
@@ -85,6 +102,15 @@ class FaceAttendanceController
         }
         $userId = (int) $_SESSION['user_id'];
         $model = new FaceAttendanceModel();
+        // Đăng ký lại: chỉ được thay hồ sơ bằng chính khuôn mặt đã đăng ký trước đó.
+        $existing = $model->enrolledDescriptor($userId);
+        if ($existing !== null) {
+            $distance = AttendancePunchPolicy::faceDistance(array_map('floatval', $descriptor), $existing);
+            if (!AttendancePunchPolicy::faceMatches($distance)) {
+                return json_response(403, ['code' => 'FACE_MISMATCH'], 'Khuôn mặt không khớp với hồ sơ đã đăng ký. Chỉ đăng ký lại được bằng chính khuôn mặt của bạn; nếu thay đổi lớn (ví dụ đổi kiểu tóc, đeo kính), liên hệ HR để đặt lại hồ sơ.');
+            }
+        }
+
         // Một người không được có hai tài khoản cùng khuôn mặt (chống chấm công thay cho nhau).
         if ($model->duplicateOwner(array_map('floatval', $descriptor), $userId) !== null) {
             return json_response(409, ['code' => 'FACE_DUPLICATE'], 'Khuôn mặt này đã đăng ký cho một tài khoản khác. Liên hệ HR nếu đây là nhầm lẫn.');

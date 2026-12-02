@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/PayrollInputs.php';
+require_once __DIR__ . '/PublicHolidays.php';
 require_once __DIR__ . '/../models/PayrollModel.php';
 require_once __DIR__ . '/LeavePolicy.php';
 require_once __DIR__ . '/../models/LeaveRequestModel.php';
@@ -16,8 +17,12 @@ final class PersonalAnswers
     public const INTENT_LEAVE = 'leave';
     public const INTENT_PAYSLIP = 'payslip';
     public const INTENT_INCOME = 'income';
+    public const INTENT_CONTRACT = 'contract';
     public const INTENT_TEAM = 'team';
     public const INTENT_HR = 'hr';
+    public const INTENT_HR_CONTACTS = 'hr_contacts';
+    public const INTENT_APPROVAL = 'approval';
+    public const INTENT_HOLIDAYS = 'holidays';
     public const INTENT_OT = 'ot';
     public const INTENT_REMOTE = 'remote';
 
@@ -28,10 +33,41 @@ final class PersonalAnswers
     public static function classify(string $question): ?string
     {
         $q = mb_strtolower($question);
-        $owned = (bool) preg_match('/(của tôi|của mình|của em|tôi đã|mình đã|tôi nhận|tôi làm|tôi kiếm|tôi được|còn bao nhiêu|tôi còn|mình còn|tháng này tôi|tôi có)/u', $q);
+        // Mức lương ghi trong hợp đồng của chính người hỏi (không phải lương tạm tính theo tháng).
+        if (preg_match('/hợp đồng|phụ cấp/u', $q) && preg_match('/lương|phụ cấp/u', $q)
+            && preg_match('/(tôi|mình|của tôi|của mình|hợp đồng của)/u', $q)) {
+            return self::INTENT_CONTRACT;
+        }
+        // Lịch ngày nghỉ lễ (thông tin chung, lấy từ bảng ngày lễ). Câu hỏi về tính lương ngày lễ để AI xử lý.
+        if (preg_match('/ngày nghỉ lễ|nghỉ lễ|ngày lễ|lễ tết|nghỉ tết|ngày tết/u', $q)
+            && !preg_match('/lương|thù lao|tính|làm thêm|trả/u', $q)) {
+            return self::INTENT_HOLIDAYS;
+        }
+        // Hỏi người hỏi là HR nào để liên hệ (kể cả khi có "của tôi").
+        if (preg_match('/ai là hr|hr nào|hr của|ai duyệt|liên hệ.*(hr|nhân sự)|nhân sự.*(ai|liên hệ)/u', $q)) {
+            return self::INTENT_HR_CONTACTS;
+        }
+        // Quy định: "làm thêm / nghỉ phép / từ xa ... có cần duyệt không" (không phải câu hỏi danh sách "nào/gì").
+        if (preg_match('/(làm thêm|nghỉ phép|từ xa|công tác|tăng ca)[^?]*(có )?(cần|phải) (được )?duyệt/u', $q)
+            && !preg_match('/\b(nào|gì)\b/u', $q)) {
+            return self::INTENT_APPROVAL;
+        }
+        // Hỏi quy định: mình cần xin duyệt việc gì (có "tôi/mình" đứng trước việc duyệt).
+        if (preg_match('/(tôi|mình)[^?]{0,20}(cần|phải) (được )?duyệt|xin duyệt|(tôi|mình) (có )?(cần|phải) (phải )?(được )?duyệt|phải (được )?duyệt|duyệt (qua )?(gì|điều gì|những gì)/u', $q)) {
+            return self::INTENT_APPROVAL;
+        }
+        // Hỏi các mục đang chờ duyệt, kể cả khi người hỏi là người duyệt ("có gì đang chờ tôi duyệt").
+        if (preg_match('/chờ (tôi|mình) duyệt|(tôi|mình) duyệt|cần duyệt|đang chờ duyệt|chờ duyệt|chờ xử lý/u', $q)
+            && !preg_match('/(đơn|phiếu|hồ sơ|hợp đồng)[^?]*(của (tôi|mình))/u', $q)) {
+            return self::INTENT_HR;
+        }
+        $owned = (bool) preg_match('/(của tôi|của mình|của em|tôi đã|mình đã|tôi nhận|tôi làm|tôi đi|tôi nghỉ|tôi đang|tôi kiếm|tôi được|còn bao nhiêu|tôi còn|mình còn|tháng này tôi|tôi có)/u', $q);
         if (!$owned) {
             // Câu hỏi tổng hợp (số nhân viên, đơn chờ duyệt) không thuộc về một người: chỉ HR được xem.
-            return preg_match('/bao nhiêu nhân viên|số nhân viên|tổng nhân viên|nhân viên đang làm|chờ duyệt/u', $q) ? self::INTENT_HR : null;
+            if (preg_match('/\bhr\b|liên hệ.*(ai|nào|đâu)|ai là hr|nhân sự/u', $q) && !preg_match('/chờ duyệt|bao nhiêu nhân viên|số nhân viên|tổng nhân viên/u', $q)) {
+                return self::INTENT_HR_CONTACTS;
+            }
+            return preg_match('/bao nhiêu nhân viên|số nhân viên|tổng nhân viên|nhân viên đang làm|chờ duyệt|cần duyệt|hồ sơ.*duyệt|hợp đồng.*duyệt/u', $q) ? self::INTENT_HR : null;
         }
         if (preg_match('/phiếu lương|lương tháng|lương của|thực nhận|net/u', $q)) {
             return self::INTENT_PAYSLIP;
@@ -60,16 +96,22 @@ final class PersonalAnswers
     }
 
     /** Tạo câu trả lời mẫu từ dữ liệu của người dùng. */
-    public static function answer(PDO $db, int $userId, string $intent, string $month, bool $isHr = false): string
+    public static function answer(PDO $db, int $userId, string $intent, string $month, bool $isHr = false, string $question = ''): string
     {
         return match ($intent) {
+            self::INTENT_HR_CONTACTS => self::hrContacts($db),
+            self::INTENT_HOLIDAYS => self::holidays($db, $month),
+            self::INTENT_APPROVAL => $isHr
+                ? self::hrSummary($db, '')
+                : 'Bạn cần được HR duyệt trước khi nghỉ phép, làm thêm giờ, làm từ xa hoặc đi công tác. Tạo đơn trong mục tương ứng của menu. Chấm công khuôn mặt và chấm OTP đúng ngày đã được duyệt không cần duyệt thêm.',
             self::INTENT_HR => $isHr
-                ? self::hrSummary($db)
+                ? self::hrSummary($db, $question)
                 : 'Chỉ tài khoản HR mới xem được số liệu tổng hợp này. Bạn có thể hỏi về dữ liệu của chính mình.',
             self::INTENT_ATTENDANCE => self::attendance($db, $userId, $month),
             self::INTENT_LEAVE => self::leave($db, $userId),
             self::INTENT_PAYSLIP => self::payslip($db, $userId),
             self::INTENT_INCOME => self::income($db, $userId, $month),
+            self::INTENT_CONTRACT => self::contract($db, $userId),
             self::INTENT_TEAM => self::team($db, $userId),
             self::INTENT_OT => self::ot($db, $userId, $month),
             self::INTENT_REMOTE => self::remote($db, $userId, $month),
@@ -161,27 +203,126 @@ final class PersonalAnswers
         );
     }
 
+    /** Danh sách HR để liên hệ: chỉ tên, chức danh, phòng ban (không có lương, email hay điện thoại). */
+    private static function hrContacts(PDO $db): string
+    {
+        $rows = $db->query("SELECT DISTINCT u.full_name, u.position, u.department FROM user_roles r JOIN users u ON u.id = r.user_id WHERE r.role_key = 'HR' AND u.status <> 'Đã thôi việc' ORDER BY u.full_name")->fetchAll();
+        if ($rows === []) {
+            return 'Hiện chưa có thông tin người phụ trách nhân sự trong hệ thống. Bạn liên hệ bộ phận Nhân sự chung của công ty.';
+        }
+        $lines = array_map(fn (array $r) => "- {$r['full_name']}" . ($r['position'] ? ", {$r['position']}" : '') . ($r['department'] ? " ({$r['department']})" : ''), $rows);
+        return "Người phụ trách nhân sự (HR) của bạn:
+" . implode("
+", $lines) . "
+Bạn có thể liên hệ trực tiếp với một trong các bạn này hoặc qua mục Đồng nghiệp.";
+    }
+
     /**
      * Số liệu tổng hợp cho HR: chỉ ĐẾM, không có tên hay dữ liệu từng người.
+     * Chỉ trả lời đúng mục người hỏi quan tâm; câu hỏi chung chỉ liệt kê các mục còn việc chờ duyệt.
      */
-    private static function hrSummary(PDO $db): string
+    private static function hrSummary(PDO $db, string $question): string
     {
-        $total = (int) $db->query("SELECT COUNT(*) FROM users WHERE status <> 'Đã thôi việc'")->fetchColumn();
-        $byDept = $db->query(
-            "SELECT COALESCE(NULLIF(department, ''), 'Chưa có phòng') AS d, COUNT(*) AS n
-             FROM users WHERE status <> 'Đã thôi việc' GROUP BY d ORDER BY n DESC, d"
-        )->fetchAll();
-        $deptText = implode(', ', array_map(fn (array $r) => "{$r['d']} {$r['n']}", $byDept));
+        $q = mb_strtolower($question);
+        $contracts = (int) $db->query("SELECT COUNT(*) FROM contract_documents WHERE status = 'PENDING_REVIEW'")->fetchColumn();
+        $leave = (int) $db->query("SELECT COUNT(*) FROM leave_requests WHERE status = 'PENDING'")->fetchColumn();
+        $ot = (int) $db->query("SELECT COUNT(*) FROM overtime_requests WHERE status = 'PENDING'")->fetchColumn();
+        $remote = (int) $db->query("SELECT COUNT(*) FROM work_location_requests WHERE status = 'PENDING'")->fetchColumn();
 
-        $pending = fn (string $table) => (int) $db->query("SELECT COUNT(*) FROM {$table} WHERE status = 'PENDING'")->fetchColumn();
-        return sprintf(
-            'Hiện có %d nhân viên đang làm việc (%s). Đang chờ duyệt: %d đơn nghỉ phép, %d phiếu làm thêm giờ, %d phiếu từ xa/công tác.',
-            $total,
-            $deptText ?: 'chưa có dữ liệu phòng ban',
-            $pending('leave_requests'),
-            $pending('overtime_requests'),
-            $pending('work_location_requests')
+        if (preg_match('/hồ sơ|hợp đồng/u', $q)) {
+            return $contracts > 0
+                ? "Hiện có {$contracts} hồ sơ hợp đồng nhân viên mới đang chờ duyệt."
+                : 'Hiện không có hồ sơ hợp đồng nhân viên mới nào đang chờ duyệt.';
+        }
+        if (preg_match('/nghỉ phép|đơn nghỉ/u', $q)) {
+            return $leave > 0
+                ? "Hiện có {$leave} đơn nghỉ phép đang chờ duyệt."
+                : 'Hiện không có đơn nghỉ phép nào đang chờ duyệt.';
+        }
+        if (preg_match('/làm thêm|\bot\b|tăng ca/u', $q)) {
+            return $ot > 0
+                ? "Hiện có {$ot} phiếu làm thêm giờ đang chờ duyệt."
+                : 'Hiện không có phiếu làm thêm giờ nào đang chờ duyệt.';
+        }
+        if (preg_match('/từ xa|công tác/u', $q)) {
+            return $remote > 0
+                ? "Hiện có {$remote} phiếu từ xa hoặc công tác đang chờ duyệt."
+                : 'Hiện không có phiếu từ xa hoặc công tác nào đang chờ duyệt.';
+        }
+        if (preg_match('/bao nhiêu nhân viên|số nhân viên|tổng nhân viên|nhân viên đang làm/u', $q)) {
+            $total = (int) $db->query("SELECT COUNT(*) FROM users WHERE status <> 'Đã thôi việc'")->fetchColumn();
+            return "Hiện công ty có {$total} nhân viên đang làm việc.";
+        }
+
+        // Câu hỏi chung về việc chờ duyệt: chỉ liệt kê các mục còn việc.
+        $pending = [];
+        if ($contracts > 0) $pending[] = "{$contracts} hồ sơ hợp đồng nhân viên mới";
+        if ($leave > 0) $pending[] = "{$leave} đơn nghỉ phép";
+        if ($ot > 0) $pending[] = "{$ot} phiếu làm thêm giờ";
+        if ($remote > 0) $pending[] = "{$remote} phiếu từ xa hoặc công tác";
+        return $pending === []
+            ? 'Hiện không có mục nào đang chờ duyệt.'
+            : 'Đang chờ duyệt: ' . implode(', ', $pending) . '.';
+    }
+
+    /** Mức lương và phụ cấp ghi trong hợp đồng mới nhất của người hỏi (không phải lương tạm tính). */
+    private static function contract(PDO $db, int $userId): string
+    {
+        $stmt = $db->prepare(
+            "SELECT base_salary, insurance_salary, allowance, allowance_items, start_date, contract_type, end_date
+             FROM contracts WHERE user_id = :u ORDER BY created_at DESC, id DESC LIMIT 1"
         );
+        $stmt->execute(['u' => $userId]);
+        $c = $stmt->fetch();
+        if (!$c) {
+            return 'Hồ sơ của bạn chưa có hợp đồng lương. Liên hệ HR để được kiểm tra.';
+        }
+        $money = fn ($v) => number_format((float) $v, 0, ',', '.') . ' đồng';
+        $items = is_string($c['allowance_items']) ? json_decode($c['allowance_items'], true) : null;
+        $labels = ['meal' => 'ăn trưa', 'transport' => 'đi lại', 'phone' => 'điện thoại/internet', 'other' => 'khác'];
+        $allowanceText = '';
+        if (is_array($items)) {
+            $parts = [];
+            foreach ($labels as $key => $label) {
+                if (!empty($items[$key])) {
+                    $parts[] = "{$label} {$money($items[$key])}";
+                }
+            }
+            $allowanceText = $parts ? ' Phụ cấp: ' . implode(', ', $parts) . '.' : '';
+        }
+        $since = !empty($c['start_date']) ? ' (từ ngày ' . date('d/m/Y', strtotime($c['start_date'])) . ')' : '';
+        $type = match ($c['contract_type']) {
+            'INDEFINITE' => 'loại không xác định thời hạn',
+            'FIXED_TERM' => 'loại xác định thời hạn' . (!empty($c['end_date']) ? ' đến ' . date('d/m/Y', strtotime($c['end_date'])) : ''),
+            default => 'chưa có loại hợp đồng trong hồ sơ',
+        };
+        return sprintf(
+            'Theo hợp đồng hiện tại (%s)%s, lương cơ bản của bạn là %s. Mức lương đóng bảo hiểm là %s.%s',
+            $type,
+            $since,
+            $money($c['base_salary']),
+            $money($c['insurance_salary']),
+            $allowanceText
+        );
+    }
+
+    /** Các ngày nghỉ lễ trong tháng (thông tin chung của công ty). */
+    private static function holidays(PDO $db, string $month): string
+    {
+        $year = (int) substr($month, 0, 4);
+        PublicHolidays::ensureYear($db, $year);
+        $stmt = $db->prepare('SELECT holiday_date, name FROM public_holidays WHERE holiday_date BETWEEN :s AND :e ORDER BY holiday_date');
+        $stmt->execute(['s' => $month . '-01', 'e' => date('Y-m-t', strtotime($month . '-01'))]);
+        $rows = $stmt->fetchAll();
+        $label = self::monthLabel($month);
+        if ($rows === []) {
+            return "Tháng {$label} không có ngày nghỉ lễ.";
+        }
+        $lines = array_map(
+            fn (array $r) => '- ' . date('d/m/Y', strtotime($r['holiday_date'])) . ': ' . $r['name'],
+            $rows
+        );
+        return "Các ngày nghỉ lễ trong tháng {$label}:\n" . implode("\n", $lines);
     }
 
     /** Danh sách đồng nghiệp cùng phòng ban (không gồm chính người hỏi, không có lương hay email). */

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bot, History, Minus, Send, SquarePen, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -12,15 +13,31 @@ import { formatDate } from "@/lib/format";
  * Poly AI — trợ lý của PeopleOS. Nút tròn nổi ở góc dưới phải; bấm để mở, thu nhỏ về nút tròn khi xong.
  * Lịch sử đoạn chat được lưu trên máy chủ theo người dùng, xem lại trong mục lịch sử.
  */
-export default function PolyAssistant() {
+/** Memo: đổi trang không làm khung chat render lại, nên không giật khi chuyển tab. */
+const PolyAssistant = memo(function PolyAssistant() {
   const { user } = useAuth();
   if (!user) return null;
-  return <PolyPanel />;
-}
+  // Đưa thẳng ra thân trang (portal) để không bị các lớp của trang đang chuyển đè lên.
+  return createPortal(
+    <>
+      <style>{POLY_VIEW_TRANSITION_CSS}</style>
+      <PolyPanel />
+    </>,
+    document.body,
+  );
+});
 
-/** Thời gian "suy nghĩ" tối thiểu (ms) để trạng thái đang trả lời đủ thấy, dù máy chủ trả lời nhanh. */
-const MIN_THINK_MS = 900;
-const THINKING_STEPS = ["Đang đọc câu hỏi…", "Đang tìm trong dữ liệu…", "Đang soạn câu trả lời…"];
+export default PolyAssistant;
+
+/**
+ * Chuyển trang dùng View Transitions: ảnh chụp trang nằm trên cùng, nên nút Poly AI
+ * bị che tạm (lỗi chớp). Gắn tên riêng để nút/khung chat thành lớp riêng, vẽ trên ảnh trang.
+ */
+const POLY_VIEW_TRANSITION = { viewTransitionName: "poly-assistant" };
+/** Đưa lớp của nút/khung chat lên trên ảnh chụp trang khi chuyển tab (không còn khối đen che nút). */
+const POLY_VIEW_TRANSITION_CSS = "::view-transition-group(poly-assistant){z-index:9999}";
+
+const THINKING_STEPS =["Đang đọc câu hỏi…", "Đang tìm trong dữ liệu…", "Đang soạn câu trả lời…"];
 
 /** Bong bóng "đang suy nghĩ": ba chấm nhảy và các bước tiến trình chung (không hiện nội dung suy luận nội bộ). */
 function ThinkingBubble() {
@@ -51,13 +68,11 @@ function TypedAnswer({ text }) {
       i = Math.min(text.length, i + chunk);
       setShown(text.slice(0, i));
       if (i >= text.length) clearInterval(t);
-    }, 20);
+    }, 12);
     return () => clearInterval(t);
   }, [text]);
   return <p className="whitespace-pre-line">{shown}</p>;
 }
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function PolyPanel() {
   const queryClient = useQueryClient();
@@ -86,21 +101,10 @@ function PolyPanel() {
   });
 
   const askMutation = useMutation({
-    mutationFn: async (question) => {
-      const started = Date.now();
-      const data = await api.askPolicy({ conversationId, question });
-      // Giữ trạng thái suy nghĩ đủ lâu để người dùng thấy Poly AI đang xử lý.
-      const wait = MIN_THINK_MS - (Date.now() - started);
-      if (wait > 0) await sleep(wait);
-      return data;
-    },
-    onSuccess: (data, question) => {
+    mutationFn: (question) => api.askPolicy({ conversationId, question }),
+    onSuccess: (data) => {
       setConversationId(data.conversation_id);
-      setMessages((list) => [
-        ...list,
-        { role: "user", content: question },
-        { role: "assistant", content: data.answer, sources: data.sources, animate: true },
-      ]);
+      setMessages((list) => [...list, { role: "assistant", content: data.answer, sources: data.sources, animate: true }]);
       queryClient.invalidateQueries({ queryKey: ["chat", "conversations"] });
     },
     onError: (err) => toast.error(err.message),
@@ -172,6 +176,8 @@ function PolyPanel() {
     const text = input.trim();
     if (text.length < 5 || askMutation.isPending) return;
     setInput("");
+    // Hiện câu hỏi trong đoạn chat ngay, rồi mới tới trạng thái suy nghĩ.
+    setMessages((list) => [...list, { role: "user", content: text }]);
     askMutation.mutate(text);
   }
 
@@ -181,7 +187,8 @@ function PolyPanel() {
         type="button"
         onClick={startOpen}
         aria-label="Mở Poly AI"
-        className="fixed bottom-6 right-6 z-50 flex size-14 items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg transition hover:scale-105 dark:bg-zinc-100 dark:text-zinc-900"
+        style={POLY_VIEW_TRANSITION}
+        className="fixed bottom-6 right-6 isolate z-[9999] flex size-14 transform-gpu items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg transition-transform hover:scale-105 dark:bg-zinc-100 dark:text-zinc-900"
       >
         <Bot className="size-6" />
       </button>
@@ -192,7 +199,8 @@ function PolyPanel() {
     <div
       role="dialog"
       aria-label="Poly AI"
-      className="fixed bottom-6 right-6 z-50 flex h-[34rem] w-[22rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl"
+      style={POLY_VIEW_TRANSITION}
+      className="fixed bottom-6 right-6 isolate z-[9999] flex h-[34rem] w-[22rem] max-w-[calc(100vw-2rem)] transform-gpu flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl"
     >
       <div className="flex items-center justify-between border-b px-4 py-3">
         <div className="flex items-center gap-2">

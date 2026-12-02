@@ -168,6 +168,7 @@ match ($action) {
     'attendance/face/status'            => (new FaceAttendanceController)->status(),
     'attendance/face/enroll'            => (new FaceAttendanceController)->enroll(),
     'attendance/punch'                  => (new FaceAttendanceController)->punch(),
+    'attendance/face/reset'             => (new FaceAttendanceController)->reset(),
     'attendance/otp/request'            => (new OtpAttendanceController)->request(),
     'attendance/otp/verify'             => (new OtpAttendanceController)->verify(),
     'attendance/remote/checkout'        => (new OtpAttendanceController)->checkout(),

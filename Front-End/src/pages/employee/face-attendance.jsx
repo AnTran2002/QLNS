@@ -41,7 +41,7 @@ function formatDay(key) {
 /** Khung camera dùng chung. Tắt camera khi rời trang để không giữ thiết bị. */
 function CameraPreview({ videoRef, active }) {
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-lg border bg-muted">
+    <div className="relative min-h-72 w-full flex-1 overflow-hidden rounded-lg border bg-muted">
       <video ref={videoRef} muted playsInline className="h-full w-full scale-x-[-1] object-cover" />
       {!active && (
         <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
@@ -305,49 +305,11 @@ export default function FaceAttendancePage() {
         </Card>
       </div>
 
+      <div className="grid items-stretch gap-6 lg:grid-cols-2">
+        <div className="flex h-full flex-col gap-6">
       {remoteDays.length > 0 && (
         <OtpPunchCard today={today} checkinOpen={s.checkin_open} checkinDeadline={s.checkin_deadline} remoteDays={remoteDays} />
       )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Camera</CardTitle>
-          <CardDescription>Đứng trước camera, nhìn thẳng, đủ sáng.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <CameraPreview videoRef={videoRef} active={cameraOn} />
-          <div className="flex flex-wrap gap-2">
-            {cameraOn ? (
-              <Button variant="outline" onClick={stopCamera}>
-                <CameraOff className="mr-2 size-4" /> Tắt camera
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={startCamera}>
-                <Camera className="mr-2 size-4" /> Bật camera
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{s.face_enrolled ? "Đăng ký lại khuôn mặt" : "Đăng ký khuôn mặt"}</CardTitle>
-          <CardDescription>
-            Hệ thống chỉ lưu 128 số đặc trưng do trình duyệt tính ra, không lưu ảnh. Bạn có thể đăng ký lại bất cứ lúc nào.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>Tôi đồng ý để công ty dùng đặc trưng khuôn mặt của tôi cho mục đích chấm công.</span>
-          </label>
-          <Button disabled={!cameraOn || !consent || busy !== ""} onClick={() => enrollMutation.mutate()}>
-            <ScanFace className="mr-2 size-4" />
-            {busy === "enroll" ? "Đang đăng ký…" : s.face_enrolled ? "Đăng ký lại" : "Đăng ký khuôn mặt"}
-          </Button>
-        </CardContent>
-      </Card>
 
       {s.face_enrolled && !offDay && (
         <Card>
@@ -376,6 +338,50 @@ export default function FaceAttendancePage() {
           </CardContent>
         </Card>
       )}
+
+      <Card className="flex-1">
+        <CardHeader>
+          <CardTitle>{s.face_enrolled ? "Đăng ký lại khuôn mặt" : "Đăng ký khuôn mặt"}</CardTitle>
+          <CardDescription>
+            Hệ thống chỉ lưu 128 số đặc trưng do trình duyệt tính ra, không lưu ảnh. Bạn có thể đăng ký lại bất cứ lúc nào.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            <span>Tôi đồng ý để công ty dùng đặc trưng khuôn mặt của tôi cho mục đích chấm công.</span>
+          </label>
+          <Button disabled={!cameraOn || !consent || busy !== ""} onClick={() => enrollMutation.mutate()}>
+            <ScanFace className="mr-2 size-4" />
+            {busy === "enroll" ? "Đang đăng ký…" : s.face_enrolled ? "Đăng ký lại" : "Đăng ký khuôn mặt"}
+          </Button>
+        </CardContent>
+      </Card>
+        </div>
+
+        <Card className="h-full">
+          <CardHeader>
+            <CardTitle>Camera</CardTitle>
+            <CardDescription>Đứng trước camera, nhìn thẳng, đủ sáng.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex h-full flex-col gap-4">
+            <div className="flex flex-1">
+              <CameraPreview videoRef={videoRef} active={cameraOn} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {cameraOn ? (
+                <Button variant="outline" onClick={stopCamera}>
+                  <CameraOff className="mr-2 size-4" /> Tắt camera
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={startCamera}>
+                  <Camera className="mr-2 size-4" /> Bật camera
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
