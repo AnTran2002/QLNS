@@ -1,5 +1,9 @@
 <?php
 
+// Toàn bộ nghiệp vụ (ngày công, giờ vào/ra, hạn OT) tính theo giờ Việt Nam.
+// Không đặt múi giờ thì date() mặc định UTC và giờ chấm lệch 7 tiếng.
+date_default_timezone_set('Asia/Ho_Chi_Minh');
+
 if (!function_exists('debug')) {
     function debug($data)
     {

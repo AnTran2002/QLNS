@@ -1,10 +1,13 @@
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import {
   Bell,
   Building2,
+  Briefcase,
+  ScanFace,
+  Wifi,
   Clock,
   CalendarCheck,
   ClipboardList,
@@ -29,6 +32,10 @@ import LoginPage from "@/pages/login";
 import ChangePasswordPage from "@/pages/change-password";
 import EmployeeOvertimePage from "@/pages/employee/overtime";
 import OvertimeReviewPage from "@/pages/admin/overtime-review";
+import RemoteWorkPage from "@/pages/employee/remote-work";
+import RemoteReviewPage from "@/pages/admin/remote-review";
+import OfficeNetworksPage from "@/pages/admin/office-networks";
+import FaceAttendancePage from "@/pages/employee/face-attendance";
 
 // Mỗi trang tách thành chunk riêng để chỉ tải khi người dùng mở khu vực tương ứng.
 const EmployeesPage = lazy(() => import("@/pages/admin/employees"));
@@ -44,6 +51,7 @@ const EmployeeAttendance = lazy(() => import("@/pages/employee/attendance"));
 const EmployeeTeam = lazy(() => import("@/pages/employee/team"));
 const EmployeeNotifications = lazy(() => import("@/pages/employee/notifications"));
 const EmployeeLeave = lazy(() => import("@/pages/employee/leave"));
+const PolyAssistant = lazy(() => import("@/components/chat/poly-assistant"));
 const ContractDocumentsPage = lazy(() => import("@/pages/admin/contract-documents"));
 const HrOverviewPage = lazy(() => import("@/pages/admin/hr-overview"));
 const AccountantOverviewPage = lazy(() => import("@/pages/admin/accountant-overview"));
@@ -63,8 +71,15 @@ const HR_NAV = [
       },
       { to: "/nhan-su/nhan-vien", label: "Nhân viên", icon: Users },
       { to: "/nhan-su/phong-ban", label: "Phòng ban", icon: Building2 },
+    ],
+  },
+  {
+    label: "Chấm công & thời gian",
+    items: [
       { to: "/nhan-su/nghi-phep", label: "Nghỉ phép", icon: Plane },
       { to: "/nhan-su/lam-them", label: "Làm thêm giờ", icon: Clock },
+      { to: "/nhan-su/tu-xa", label: "Từ xa & công tác", icon: Briefcase },
+      { to: "/nhan-su/mang-van-phong", label: "Mạng văn phòng", icon: Wifi },
     ],
   },
 ];
@@ -86,17 +101,19 @@ const EMPLOYEE_NAV = [
     items: [
       { to: "/nhan-vien", label: "Tổng quan", icon: LayoutDashboard, end: true },
       { to: "/nhan-vien/ho-so", label: "Hồ sơ", icon: UserRound },
+      { to: "/nhan-vien/phieu-luong", label: "Phiếu lương", icon: FileText },
+      { to: "/nhan-vien/dong-nghiep", label: "Đồng nghiệp", icon: UsersRound },
+      { to: "/nhan-vien/thong-bao", label: "Thông báo", icon: Bell },
     ],
   },
   {
-    label: "Công việc",
+    label: "Chấm công & thời gian",
     items: [
-      { to: "/nhan-vien/phieu-luong", label: "Phiếu lương", icon: FileText },
       { to: "/nhan-vien/cham-cong", label: "Chấm công", icon: CalendarCheck },
-      { to: "/nhan-vien/nghi-phep", label: "Nghỉ phép", icon: Plane },
+      { to: "/nhan-vien/cham-cong-khuon-mat", label: "Chấm công khuôn mặt", icon: ScanFace },
       { to: "/nhan-vien/lam-them", label: "Làm thêm giờ", icon: Clock },
-      { to: "/nhan-vien/dong-nghiep", label: "Đồng nghiệp", icon: UsersRound },
-      { to: "/nhan-vien/thong-bao", label: "Thông báo", icon: Bell },
+      { to: "/nhan-vien/nghi-phep", label: "Nghỉ phép", icon: Plane },
+      { to: "/nhan-vien/tu-xa", label: "Từ xa & công tác", icon: Briefcase },
     ],
   },
 ];
@@ -160,6 +177,8 @@ export function AppRoutes() {
         <Route path="phong-ban" element={<DepartmentsPage />} />
         <Route path="nghi-phep" element={<LeaveRequestsPage />} />
         <Route path="lam-them" element={<OvertimeReviewPage />} />
+        <Route path="tu-xa" element={<RemoteReviewPage />} />
+        <Route path="mang-van-phong" element={<OfficeNetworksPage />} />
         <Route path="hop-dong" element={<ContractsPage />} />
       </Route>
 
@@ -176,6 +195,8 @@ export function AppRoutes() {
         <Route path="cham-cong" element={<EmployeeAttendance />} />
         <Route path="nghi-phep" element={<EmployeeLeave />} />
         <Route path="lam-them" element={<EmployeeOvertimePage />} />
+        <Route path="tu-xa" element={<RemoteWorkPage />} />
+        <Route path="cham-cong-khuon-mat" element={<FaceAttendancePage />} />
         <Route path="dong-nghiep" element={<EmployeeTeam />} />
         <Route path="thong-bao" element={<EmployeeNotifications />} />
       </Route>
@@ -204,6 +225,9 @@ export default function App() {
             {/* useTransitions: điều hướng chạy trong startTransition → hiệu ứng chuyển trang (View Transitions) */}
             <BrowserRouter useTransitions>
               <AppRoutes />
+              <Suspense fallback={null}>
+                <PolyAssistant />
+              </Suspense>
             </BrowserRouter>
             <Toaster />
           </AuthProvider>

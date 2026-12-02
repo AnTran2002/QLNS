@@ -5,6 +5,10 @@ require_once __DIR__ . '/PublicHolidays.php';
 require_once __DIR__ . '/ContractAllowance.php';
 require_once __DIR__ . '/SickLeavePolicy.php';
 require_once __DIR__ . '/LeavePolicy.php';
+require_once __DIR__ . '/AttendanceDayPolicy.php';
+require_once __DIR__ . '/AttendancePunchPolicy.php';
+require_once __DIR__ . '/../models/OvertimeRequestModel.php';
+require_once __DIR__ . '/../models/OvertimeCorrectionModel.php';
 require_once __DIR__ . '/../models/BaseModel.php';
 
 /**
@@ -28,6 +32,10 @@ class PayrollInputs extends BaseModel
     private array $extras = [];
     /** Số ngày ốm đã hưởng trong năm trước tháng tính: [user_id => ngày làm việc] (để áp trần ốm đau). */
     private array $priorSick = [];
+    /** Các ngày đã có bản ghi chấm công: [user_id => [Y-m-d => true]]. */
+    private array $recordDates = [];
+    /** Ngày vắng không phép suy ra từ việc không có chấm công: [user_id => [Y-m-d, ...]]. */
+    private array $unexcusedAbsent = [];
 
     public function __construct(string $month, ?string $throughDate = null)
     {
@@ -54,6 +62,17 @@ class PayrollInputs extends BaseModel
     public function actualDays(int $userId): float
     {
         return (float) ($this->attendance[$userId]['worked'] ?? 0);
+    }
+
+    /**
+     * Ngày công thường dùng để tính lương: đi làm trừ các ngày lễ đã đi làm (những ngày đó được trả 300% riêng).
+     * Đúng với giá trị actual_days lưu trong phiếu lương (xem calculate()).
+     */
+    public function payrollActualDays(int $userId): float
+    {
+        $att = $this->attendance[$userId] ?? [];
+        $workedHolidayDays = count(array_filter(array_keys($att['worked_holiday_dates'] ?? []), fn ($d) => self::isWeekday((string) $d)));
+        return $this->actualDays($userId) - $workedHolidayDays;
     }
 
     /**
@@ -193,7 +212,7 @@ class PayrollInputs extends BaseModel
         }
 
         $stmt = $this->db->prepare(
-            "SELECT user_id, work_date, status, COALESCE(ot_hours, 0) AS ot_hours
+            "SELECT user_id, work_date, status, check_in, check_out, COALESCE(ot_hours, 0) AS ot_hours
              FROM attendance_records
              WHERE work_date BETWEEN :s AND :t"
         );
@@ -204,35 +223,32 @@ class PayrollInputs extends BaseModel
             $a ??= ['worked' => 0, 'late' => 0, 'remote' => 0, 'absent' => 0, 'ot_weekend' => 0.0, 'ot_holiday' => 0.0, 'ot_total' => 0.0, 'worked_holiday_dates' => [], 'leave_dates' => []];
             $date = $r['work_date'];
             $isHoliday = isset($this->holidays[$date]);
-            if (in_array($r['status'], ['PRESENT', 'LATE', 'REMOTE'], true)) {
+            // PRESENT/LATE không có giờ chấm nào là nghỉ không phép (AttendanceDayPolicy).
+            $status = AttendanceDayPolicy::effectiveStatus($r['status'], $r['check_in'], $r['check_out']);
+            $this->recordDates[$uid][$date] = true;
+            if (in_array($status, ['PRESENT', 'LATE', 'REMOTE', 'BUSINESS_TRIP'], true)) {
                 $a['worked']++;
                 if ($isHoliday) {
                     $a['worked_holiday_dates'][$date] = true;
                 }
             }
-            if ($r['status'] === 'LATE') {
+            if ($status === 'LATE') {
                 $a['late']++;
             }
-            if ($r['status'] === 'REMOTE') {
+            if ($status === 'REMOTE') {
                 $a['remote']++;
             }
-            if ($r['status'] === 'LEAVE' && self::isWeekday($date) && !$isHoliday) {
+            if ($status === 'LEAVE' && self::isWeekday($date) && !$isHoliday) {
                 $a['leave_dates'][$date] = true;
             }
-            if ($r['status'] === 'ABSENT') {
+            if ($status === 'ABSENT') {
                 $a['absent']++;
             }
-            $ot = (float) $r['ot_hours'];
-            if ($ot > 0) {
-                $a['ot_total'] += $ot;
-                if ($isHoliday) {
-                    $a['ot_holiday'] += $ot;
-                } elseif (!self::isWeekday($date)) {
-                    $a['ot_weekend'] += $ot;
-                }
-            }
+            // Không cộng ot_hours đã lưu: OT chỉ tính theo phiếu đã duyệt (applyApprovedOt).
             unset($a);
         }
+
+        $this->applyApprovedOt();
 
         $leaveRequestDates = [];
         if ($this->tableExists('leave_requests')) {
@@ -316,7 +332,7 @@ class PayrollInputs extends BaseModel
         $hasBranches = $this->tableExists('branches');
         $stmt = $this->db->query(
             $hasBranches
-                ? "SELECT u.id, u.bhxh_years, b.region, c.start_date, c.probation_days, c.probation_salary_rate, c.allowance_items
+                ? "SELECT u.id, u.bhxh_years, b.region, c.start_date, c.termination_date, c.probation_days, c.probation_salary_rate, c.allowance_items
                    FROM users u
                    LEFT JOIN branches b ON b.id = u.branch_id
                    LEFT JOIN contracts c ON c.id = (SELECT c2.id FROM contracts c2 WHERE c2.user_id = u.id ORDER BY c2.created_at DESC, c2.id DESC LIMIT 1)"
@@ -325,6 +341,89 @@ class PayrollInputs extends BaseModel
         foreach ($stmt->fetchAll() as $p) {
             $this->profiles[(int) $p['id']] = $p;
         }
+
+        $this->markMissingWorkdays($start, $end, $leaveRequestDates);
+    }
+
+    /** OT tính lương = giờ OT của phiếu làm thêm đã duyệt. Không dùng ot_hours đã lưu (có thể là dữ liệu cũ, không có phiếu). */
+    private function applyApprovedOt(): void
+    {
+        foreach ((new OvertimeCorrectionModel())->approvedHoursByDay($this->month) as $uid => $days) {
+            foreach ($days as $ot) {
+                $a = &$this->attendance[$uid];
+                $a ??= ['worked' => 0, 'late' => 0, 'remote' => 0, 'absent' => 0, 'ot_weekend' => 0.0, 'ot_holiday' => 0.0, 'ot_total' => 0.0, 'worked_holiday_dates' => [], 'leave_dates' => []];
+                $a['ot_total'] += $ot['hours'];
+                if ($ot['holiday']) {
+                    $a['ot_holiday'] += $ot['hours'];
+                } elseif ($ot['weekend']) {
+                    $a['ot_weekend'] += $ot['hours'];
+                }
+                unset($a);
+            }
+        }
+    }
+
+    /**
+     * Ngày làm việc không có bản ghi chấm công, không có nghỉ phép/từ xa/công tác đã duyệt → nghỉ không phép.
+     * Chỉ tính từ ngày vào làm đến ngày nghỉ việc (nếu có), và chỉ đến hôm qua (hôm nay chưa hết ngày).
+     */
+    private function markMissingWorkdays(string $start, string $end, array $leaveDates): void
+    {
+        $today = date('Y-m-d');
+        // Các ngày đã qua. Hôm nay chỉ tính vắng khi đã quá hạn chấm vào (09:30) mà chưa có giờ vào.
+        $cut = min($this->throughDate, (new DateTimeImmutable($today))->modify('-1 day')->format('Y-m-d'));
+        if ($this->throughDate >= $today && !AttendancePunchPolicy::checkInOpen(AttendancePunchPolicy::clock())) {
+            $cut = $today;
+        }
+
+        $covered = $leaveDates;
+        if ($this->tableExists('work_location_requests')) {
+            $stmt = $this->db->prepare(
+                "SELECT user_id, start_date, end_date FROM work_location_requests
+                 WHERE status = 'APPROVED' AND start_date <= :e AND end_date >= :s"
+            );
+            $stmt->execute(['s' => $start, 'e' => $end]);
+            foreach ($stmt->fetchAll() as $w) {
+                $to = min($w['end_date'], $end);
+                for ($d = new DateTimeImmutable(max($w['start_date'], $start)); $d->format('Y-m-d') <= $to; $d = $d->modify('+1 day')) {
+                    $covered[(int) $w['user_id']][$d->format('Y-m-d')] = true;
+                }
+            }
+        }
+
+        foreach ($this->profiles as $uid => $p) {
+            $hire = $p['start_date'] ?? null;
+            if (!$hire) {
+                continue; // Không có ngày vào làm thì không suy ra vắng.
+            }
+            $to = $cut;
+            if (!empty($p['termination_date'])) {
+                $to = min($to, $p['termination_date']);
+            }
+            $from = max($start, substr((string) $hire, 0, 10));
+            for ($d = new DateTimeImmutable($from); $d->format('Y-m-d') <= $to; $d = $d->modify('+1 day')) {
+                $iso = $d->format('Y-m-d');
+                if (!self::isWeekday($iso) || isset($this->holidays[$iso])) {
+                    continue;
+                }
+                $hasRecord = isset($this->recordDates[$uid][$iso]);
+                $isCovered = isset($covered[$uid][$iso]);
+                if (!AttendanceDayPolicy::isUnexcusedMissingDay($hasRecord, $isCovered)) {
+                    continue;
+                }
+                $a = &$this->attendance[$uid];
+                $a ??= ['worked' => 0, 'late' => 0, 'remote' => 0, 'absent' => 0, 'ot_weekend' => 0.0, 'ot_holiday' => 0.0, 'ot_total' => 0.0, 'worked_holiday_dates' => [], 'leave_dates' => []];
+                $a['absent']++;
+                $this->unexcusedAbsent[$uid][] = $iso;
+                unset($a);
+            }
+        }
+    }
+
+    /** Các ngày vắng không phép suy ra cho nhân viên trong tháng (để hiển thị lịch chấm công). */
+    public function unexcusedAbsentDates(int $userId): array
+    {
+        return $this->unexcusedAbsent[$userId] ?? [];
     }
 
     private function tableExists(string $table): bool

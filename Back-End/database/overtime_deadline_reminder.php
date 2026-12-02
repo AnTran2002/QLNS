@@ -24,7 +24,7 @@ $stmt = $pdo->prepare(
     "SELECT a.user_id, a.work_date, a.shift_end, a.check_out
      FROM attendance_records a
      WHERE a.work_date = :d AND a.check_out IS NOT NULL
-       AND a.status IN ('PRESENT', 'LATE', 'REMOTE')
+       AND a.status IN ('PRESENT', 'LATE', 'REMOTE', 'BUSINESS_TRIP')
        AND a.check_out > a.shift_end
        AND NOT EXISTS (
            SELECT 1 FROM overtime_requests r

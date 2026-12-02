@@ -76,3 +76,9 @@ ehthumbs.db
 desktop.ini
 $RECYCLE.BIN/
 ._*
+
+# Thư viện Composer (cài lại bằng composer install)
+Back-End/vendor/
+
+# Bộ nhớ đệm embedding của Poly AI (tự tính lại khi tài liệu đổi)
+Back-End/storage/

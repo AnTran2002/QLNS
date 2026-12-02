@@ -119,6 +119,26 @@ Mọi danh mục (chi nhánh, phòng ban, loại hợp đồng, lương tối th
 
 Chi tiết nghiệp vụ và API xem [SRS.md](SRS.md) (FR-09.13 đến FR-09.16, FR-18).
 
+### 1.10 Chấm công khuôn mặt tại văn phòng (migration 026)
+
+- **Điều kiện:** máy phải nằm trong dải IP văn phòng do HR khai báo ("Nhân sự → Mạng văn phòng"), nhân viên đã đăng ký khuôn mặt có đồng ý, và khuôn mặt khớp hồ sơ.
+- **Đăng ký:** trình duyệt tính 128 số đặc trưng từ camera, không gửi hay lưu ảnh. Đăng ký lại ghi đè hồ sơ cũ. Một khuôn mặt không thể đăng ký cho hai tài khoản (HTTP 409).
+- **Chấm vào/ra:** "Nhân sự" và "Cổng nhân viên → Chấm công khuôn mặt". Chấm sau 08:30 ghi đi muộn; chỉ chấm vào đến 09:30. Quá 09:30 thì ngày đó không tính công. Giờ làm tối đa 8 giờ trong ca 08:30–17:30, trừ 1 giờ nghỉ trưa cố định.
+- **Demo:** dòng `127.0.0.1/32` và `::1/128` trong `office_networks` chỉ để mô phỏng bằng localhost. Xoá trước khi triển khai thật.
+- **Chấm từ xa/công tác (migration 027):** ngày đã được HR duyệt chấm vào bằng mã OTP 6 số gửi tới email. Mã có thể gửi trước vài ngày và hiệu lực đến 09:30 của ngày làm việc; sai tối đa 5 lần, gửi lại sau 60 giây. Chấm ra không cần OTP. Kênh gửi đặt bằng `OTP_DRIVER` trong `configs/env.php`: `smtp` (PHPMailer, demo bằng Mailpit tại `localhost:1025`, xem email ở `http://localhost:8025`), `mail` (mặc định) hoặc `demo` (hiện mã trên màn hình, không dùng trên môi trường thật). Cài thư viện bằng `composer install` trong `Back-End/`. Chi tiết FR-20 trong [SRS.md](SRS.md).
+- **Chưa làm:** chống giả mạo bằng liveness.
+
+### 1.11 Poly AI — trợ lý của PeopleOS (Gemini)
+
+- Nút tròn nổi góc dưới phải (đã đăng nhập): mở khung chat, thu nhỏ về nút tròn. Lịch sử đoạn chat lưu theo người dùng (migration 028).
+- Câu hỏi về dữ liệu cá nhân của chính người hỏi trả lời bằng mẫu nội bộ, không gửi ra ngoài. Câu hỏi chính sách gọi Gemini.
+- API `POST ?action=chat/ask`, `chat/new`, `chat/conversations`, `chat/messages`.
+- Trợ lý nhớ ngữ cảnh đoạn chat, xử lý câu xã giao bằng mẫu, và tìm tài liệu theo nghĩa. Sau khi sửa tài liệu chính sách, chạy `php Back-End/database/build_policy_index.php` để cập nhật chỉ mục.
+- Chỉ trả lời từ `SRS.md` và `README.md`: tách theo tiêu đề, chọn các mục trùng từ với câu hỏi, gửi kèm cho mô hình. Câu trả lời không hiện trích dẫn nguồn.
+- Không đưa dữ liệu cá nhân (lương, chấm công, hồ sơ) vào câu hỏi hay ngữ cảnh.
+- Khoá đặt trong `configs/env.php` (`GEMINI_API_KEY`, `GEMINI_MODEL`), file này không đưa lên git. Mô hình hiện dùng: `gemini-3.5-flash-lite` (`gemini-2.5-flash` đã ngừng cho tài khoản mới).
+- Chi tiết FR-19 xem [SRS.md](SRS.md).
+
 ---
 
 ## 2. Cách chạy
@@ -145,6 +165,10 @@ mysql -u root -p qlns < Back-End/database/migrations/019_contract_lifecycle_adde
 mysql -u root -p qlns < Back-End/database/migrations/020_attendance_ot_corrections.sql
 mysql -u root -p qlns < Back-End/database/migrations/021_overtime_requests.sql
 mysql -u root -p qlns < Back-End/database/migrations/022_bhxh_years_contract_renewal.sql
+mysql -u root -p qlns < Back-End/database/migrations/023_overtime_deadline_late_requests.sql
+mysql -u root -p qlns < Back-End/database/migrations/024_work_location_requests.sql
+mysql -u root -p qlns < Back-End/database/migrations/025_weekly_work_reports.sql
+mysql -u root -p qlns < Back-End/database/migrations/026_face_attendance.sql
 php Back-End/database/backfill_payroll_breakdown.php   # ghi chi tiết phiếu lương cho các kỳ cũ
 
 # 2. Back-End

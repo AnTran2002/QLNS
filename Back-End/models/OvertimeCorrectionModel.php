@@ -1,5 +1,6 @@
 <?php
 
+require_once __DIR__ . '/BaseModel.php';
 require_once __DIR__ . '/../services/OvertimePolicy.php';
 require_once __DIR__ . '/../services/PublicHolidays.php';
 
@@ -17,7 +18,7 @@ class OvertimeCorrectionModel extends BaseModel
              JOIN users u ON u.id = a.user_id
              WHERE a.work_date BETWEEN :start AND :end
                AND a.check_out IS NOT NULL
-               AND a.status IN ('PRESENT', 'LATE', 'REMOTE')
+               AND a.status IN ('PRESENT', 'LATE', 'REMOTE', 'BUSINESS_TRIP')
              ORDER BY u.employee_code, a.work_date"
         );
         $stmt->execute(['start' => $monthYear . '-01', 'end' => (new DateTimeImmutable($monthYear . '-01'))->format('Y-m-t')]);
@@ -34,6 +35,48 @@ class OvertimeCorrectionModel extends BaseModel
         );
         $stmt->execute(['start' => $monthYear . '-01', 'end' => (new DateTimeImmutable($monthYear . '-01'))->format('Y-m-t')]);
         return array_fill_keys($stmt->fetchAll(PDO::FETCH_COLUMN), true);
+    }
+
+    /**
+     * Giờ OT đã duyệt theo từng ngày, dùng cho bảng lương (cùng công thức với classify()).
+     * Ngày không có giờ ra thực tế thì không có OT. Không đọc ot_hours đã lưu.
+     * @return array<int, array<string, array{hours: float, weekend: bool, holiday: bool}>>
+     */
+    public function approvedHoursByDay(string $monthYear): array
+    {
+        $approved = (new OvertimeRequestModel())->approvedByDay($monthYear);
+        $holidays = $this->holidayDates($monthYear);
+        $rowsByKey = [];
+        foreach ($this->workedRows($monthYear) as $row) {
+            $rowsByKey[(int) $row['user_id']][(string) $row['work_date']] = $row;
+        }
+        $t = static fn (string $s): int => (int) substr($s, 0, 2) * 60 + (int) substr($s, 3, 2);
+        $result = [];
+        foreach ($approved as $uid => $days) {
+            foreach ($days as $date => $windows) {
+                $row = $rowsByKey[$uid][$date] ?? null;
+                if ($row === null) {
+                    continue;
+                }
+                $isHoliday = isset($holidays[$date]);
+                $weekdayPlain = OvertimePolicy::isWeekday($date) && !$isHoliday;
+                $actualStart = $weekdayPlain ? $t((string) $row['shift_end']) : $t((string) $row['check_in']);
+                $actualEnd = $t((string) $row['check_out']);
+                $minutes = 0;
+                foreach ($windows as $w) {
+                    $minutes += max(0, min($t((string) $w['end_time']), $actualEnd) - max($t((string) $w['start_time']), $actualStart));
+                }
+                $hours = OvertimePolicy::hoursFromMinutes($minutes);
+                if ($hours > 0) {
+                    $result[(int) $uid][$date] = [
+                        'hours' => $hours,
+                        'weekend' => !OvertimePolicy::isWeekday($date) && !$isHoliday,
+                        'holiday' => $isHoliday,
+                    ];
+                }
+            }
+        }
+        return $result;
     }
 
     /**

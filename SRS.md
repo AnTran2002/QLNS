@@ -688,6 +688,14 @@ Giao diện thống kê:
 
 ---
 
+### FR-14.x Nghỉ không phép khi không có giờ chấm công
+
+- Một ngày ghi `PRESENT` hoặc `LATE` mà không có cả giờ vào lẫn giờ ra được tính là **nghỉ không phép** (`ABSENT`), không tính là ngày công.
+- Ngày làm việc không có bản ghi chấm công nào được tính là **nghỉ không phép**, trừ khi đã có phiếu nghỉ phép, phiếu làm từ xa hoặc công tác được duyệt cho ngày đó.
+- Chỉ tính từ ngày vào làm (ngày bắt đầu hợp đồng mới nhất) đến ngày nghỉ việc (nếu có), bỏ qua thứ Bảy, Chủ nhật và ngày lễ. Hôm nay chỉ tính vắng khi đã quá 09:30 mà chưa có giờ chấm vào (FR-19.3); trước 09:30 chưa tính.
+- Quy tắc này áp dụng khi tính lương và khi hiển thị lịch chấm công của nhân viên (ngày vắng hiện là "Vắng không phép"). Hai nơi dùng cùng một nguồn. Không ghi thêm dòng vào CSDL. Kỳ đã chốt không đổi cho đến khi tính lại.
+- Trạng thái `REMOTE`, `BUSINESS_TRIP`, `LEAVE` đã duyệt không có giờ chấm vẫn giữ nguyên.
+
 ## FR-15: Quản lý nghỉ phép
 
 ### FR-15.1
@@ -886,9 +894,123 @@ Tài khoản có trạng thái "Đã thôi việc" không đăng nhập được
 
 Nhân viên chỉ tạo được phiếu làm thêm trong 7 ngày kể từ ngày làm thêm (`OvertimePolicy::REQUEST_DEADLINE_DAYS`, quy định nội bộ cần công ty xác nhận). Quá hạn thì HR mở phiếu ngoại lệ (`overtime/late`) kèm lý do quá hạn; người tạo phiếu ngoại lệ không được tự duyệt. Không tạo phiếu cho kỳ lương đã khoá, và không duyệt phiếu thuộc kỳ đã khoá. Tổng giờ OT (phiếu đang chờ và đã duyệt) trong tháng không vượt 40 giờ. Một script nhắc hạn (`database/overtime_deadline_reminder.php`) gửi thông báo cho nhân viên còn 1 ngày để tạo phiếu, chạy hằng ngày bằng bộ lập lịch của hệ điều hành.
 
+### FR-07.13 Làm việc từ xa và công tác
+
+- **Làm việc từ xa (REMOTE):** tối đa 4 ngày làm việc mỗi tháng (tính cả phiếu chờ duyệt), phiếu nằm trong một tháng. Khi HR duyệt, các ngày được ghi trạng thái `REMOTE` và tính là ngày công.
+- **Công tác (BUSINESS_TRIP):** mỗi ngày làm việc trong phiếu được tính đủ ngày công, tối đa 31 ngày làm việc mỗi phiếu. Khi HR duyệt, các ngày được ghi `BUSINESS_TRIP`.
+- Phiếu phải được tạo trước ngày bắt đầu. HR duyệt; người tạo không tự duyệt. Duyệt không ghi đè ngày đã có giờ vào/ra thật (báo lỗi để HR xử lý).
+- **HR làm đơn:** phiếu của HR phải do HR khác duyệt. Hệ thống chặn HR tự duyệt (HTTP 403, `SELF_REVIEW`); trên trang duyệt, phiếu của chính người đăng nhập chỉ hiện ghi chú "Phiếu của bạn, cần HR khác duyệt". Hiện có hai tài khoản HR (NV001, NV008); nếu chỉ còn một HR thì phiếu của người đó chưa có người duyệt, cần bổ sung người duyệt (chưa triển khai).
+- Hai trạng thái này không tạo OT: OT vẫn chỉ đến từ phiếu làm thêm đã duyệt.
+- **Báo cáo công việc hằng tuần:** tuần (thứ Hai đến Chủ nhật) có ít nhất một ngày làm từ xa đã duyệt thì bắt buộc nộp báo cáo, 50–2000 ký tự. Không nộp báo cáo cho tuần chưa diễn ra. Nộp lại thì cập nhật nội dung. HR xem danh sách nhân viên thiếu báo cáo theo tuần (`work-reports/missing`).
+
 ### FR-07.11 Khoá nhập OT thủ công
 
-Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt. Mọi nhập OT lớn hơn 0 (kể cả Excel) bị từ chối với HTTP 422. Màn hình chấm công của kế toán chỉ hiển thị OT theo phiếu đã duyệt. Nhân viên và HR nhận thông báo khi phiếu được duyệt hoặc từ chối.
+Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt. Mọi nhập OT lớn hơn 0 (kể cả Excel) bị từ chối với HTTP 422. Màn hình chấm công của kế toán chỉ hiển thị OT theo phiếu đã duyệt.
+Khi tính lương, OT lấy từ phiếu đã duyệt, tính theo giờ ra thực tế; không dùng số OT đã lưu trong chấm công (có thể là dữ liệu cũ). Không có phiếu duyệt thì OT = 0.
+Lưới ngày công và OT của kế toán: dòng chưa lưu phiếu lương hiển thị Gross/Net **mô phỏng** (chữ nghiêng, không ghi vào CSDL) từ ngày công, OT đã duyệt và các khoản khác. Nhân viên và HR nhận thông báo khi phiếu được duyệt hoặc từ chối.
+
+---
+
+## FR-19: Chấm công khuôn mặt tại văn phòng
+
+### FR-19.1 Điều kiện chấm công
+
+Nhân viên chỉ chấm vào/ra khi đồng thời thoả ba điều kiện, kiểm tra theo đúng thứ tự sau:
+
+1. IP của máy gọi API (`REMOTE_ADDR`, không tin `X-Forwarded-For`) thuộc một dải trong `office_networks` đang bật. HR quản lý danh sách tại "Nhân sự → Mạng văn phòng".
+2. Nhân viên đã đăng ký khuôn mặt, kèm đồng ý (`consent` bắt buộc).
+3. Khuôn mặt khớp hồ sơ: khoảng cách Euclid giữa hai đặc trưng 128 số nhỏ hơn 0.6.
+
+Bản demo có sẵn hai dòng `127.0.0.1/32` và `::1/128` để mô phỏng bằng localhost. Hai dòng này phải xoá khi triển khai thật.
+
+### FR-19.2 Đăng ký khuôn mặt
+
+- Trình duyệt tải model nhận diện từ `/models`, chụp trung bình tối thiểu 3 khung hình và tính 128 số đặc trưng.
+- Ảnh không được gửi lên máy chủ và không được lưu. Chỉ lưu đặc trưng số và thời điểm đồng ý trong `face_templates`.
+- Đăng ký lại ghi đè hồ sơ cũ.
+- Khuôn mặt đã thuộc tài khoản khác (khoảng cách dưới 0.6) bị từ chối với HTTP 409 (`FACE_DUPLICATE`). Thông báo không tiết lộ tài khoản nào đang giữ khuôn mặt đó. Một người không thể có hai tài khoản cùng chấm công bằng khuôn mặt của mình. Trường hợp nhầm lẫn (anh em sinh đôi, người giống nhau) do HR xử lý.
+
+### FR-19.3 Chấm vào, chấm ra
+
+- Chấm vào sau 08:30 ghi trạng thái `LATE` (đi muộn); trước hoặc đúng 08:30 ghi `PRESENT`.
+- Hạn chấm vào là 09:30:00 (kể cả mốc này). Chấm sau 09:30:00 bị từ chối với HTTP 403 (`CHECKIN_WINDOW_CLOSED`) và ngày đó được ghi `ABSENT`, không có giờ vào, **không tính công** trong bảng lương. Các lần chấm sau đó trong ngày bị từ chối với HTTP 409.
+- Giờ làm tính trong ca 08:30–17:30, trừ 1 giờ nghỉ trưa cố định, tối đa 8 giờ. Hệ thống không kiểm tra thời điểm nghỉ trưa thực tế.
+- Mỗi ngày tối đa một lần vào và một lần ra. Chấm trùng bị từ chối với HTTP 409.
+- Ngày đã có phiếu làm từ xa, công tác hoặc nghỉ phép được duyệt không chấm tại văn phòng (HTTP 409).
+- Mỗi lần chấm ghi một dòng trong `attendance_punches` (IP, độ lệch khuôn mặt, thời điểm).
+- Chấm thành công ghi vào `attendance_records` cùng ngày, không cần HR duyệt.
+
+### FR-19.4 Phạm vi chưa làm
+
+- Chấm từ xa và công tác bằng OTP: xem FR-20.
+- Chống giả mạo (kiểm tra người thật, liveness): chưa có. Hệ thống chỉ so khớp đặc trưng khuôn mặt, nên ảnh tĩnh có thể vượt qua bước này. Cần nói rõ rủi ro này khi trình bày với khách hàng.
+- Giao diện chấm công cần camera và trình duyệt hỗ trợ `getUserMedia` (Chrome, Edge).
+
+---
+
+## FR-21: Poly AI — trợ lý của PeopleOS
+
+- Poly AI là nút tròn nổi ở góc dưới phải, hiện khi đã đăng nhập. Bấm để mở khung chat, bấm thu nhỏ để về nút tròn. Không nằm trong menu.
+- Khi bật Poly AI lên, hệ thống mở đoạn chat gần nhất trong lịch sử của người dùng. Chỉ tạo đoạn chat mới khi chưa có đoạn nào. Khi xoá hết các đoạn, hệ thống tự tạo đoạn mới.
+- Câu chào mở đầu mỗi đoạn chat mới: "Chào {họ tên}, tôi là Poly AI, trợ lý nhỏ của PeopleOS. Bạn cần tôi hỗ trợ điều gì ?".
+- Lịch sử đoạn chat lưu trên máy chủ theo người dùng (`chat_conversations`, `chat_messages`, migration 028). Xem lại qua mục lịch sử; người khác không xem, hỏi tiếp hoặc xoá được đoạn chat của người khác (HTTP 404).
+- Xoá đoạn chat: `POST ?action=chat/delete` với `conversation_id`. Giao diện hỏi xác nhận trước khi xoá. Xoá không khôi phục được; tin nhắn trong đoạn đó bị xoá theo.
+- Biểu tượng nút tròn là robot (Bot).
+- Hỏi đồng nghiệp cùng phòng (ví dụ "đồng nghiệp trong phòng của tôi đang gồm những ai"): trả về tên, mã và chức danh của người cùng phòng ban (không gồm chính người hỏi, không có lương hay email), đúng với trang Đồng nghiệp.
+- Khi câu trả lời là "không có trong tài liệu" hoặc từ chối, không kèm danh sách nguồn.
+- Hỏi thu nhập của mình (ví dụ "tháng này tôi làm được bao nhiêu tiền"): nếu kỳ của tháng đã chi thì trả số đã chi; nếu chưa thì trả số tạm tính theo cùng cách với màn hình lương, ghi rõ là tạm tính và đến ngày nào.
+- Hỏi số ngày phép còn lại (ví dụ "tôi còn bao nhiêu ngày nghỉ phép"): trợ lý trả về quỹ phép năm hiện tại, đã nghỉ, đang chờ duyệt và còn lại. Cùng công thức với FR-15 (quỹ cơ bản 12 ngày, năm đầu tính theo tháng, cộng 1 ngày mỗi 5 năm thâm niên).
+- API: `POST ?action=chat/new`, `GET ?action=chat/conversations`, `GET ?action=chat/messages&conversation_id=`, `POST ?action=chat/ask` với `question` 5–500 ký tự và `conversation_id` tùy chọn.
+- Câu hỏi về dữ liệu của chính người hỏi (ngày công, nghỉ phép, phiếu lương, làm thêm giờ, làm từ xa) được trả lời bằng **mẫu nội bộ** lấy từ CSDL của người đăng nhập. Dữ liệu này không gửi ra dịch vụ AI bên ngoài. Ngày công dùng cùng cách tính với bảng lương.
+- Câu hỏi tổng hợp của công ty (số nhân viên theo phòng, số đơn đang chờ duyệt) chỉ trả lời cho tài khoản HR, bằng mẫu nội bộ, chỉ đếm số lượng và không có tên hay dữ liệu của từng người. Người không phải HR nhận thông báo từ chối.
+- Tài liệu cho câu hỏi chính sách gồm SRS.md, README.md và **quy tắc công khai** sinh từ code (`PolicyFacts`): biểu bảo hiểm, thuế TNCN, làm thêm giờ, nghỉ phép, ốm đau, thử việc, chấm công, làm từ xa, khoản thu hồi, và hướng dẫn tìm màn hình theo vai trò. Không chứa dữ liệu của nhân viên nào.
+- Trợ lý không đọc toàn bộ hệ thống và không gửi dữ liệu cá nhân của người khác ra dịch vụ AI bên ngoài.
+- **Hiểu ngữ cảnh:** câu hỏi chính sách gửi kèm vài lượt hội thoại gần nhất của đoạn chat, nên câu nối tiếp như "còn tháng 10 thì sao?" được hiểu đúng.
+- **Câu xã giao:** chào, cảm ơn, tạm biệt, "bạn là ai", "bạn làm được gì" được trả lời bằng mẫu, không gọi dịch vụ AI.
+- **Tìm tài liệu theo nghĩa:** mỗi mục tài liệu có embedding (`gemini-embedding-001`), lưu trong `Back-End/storage/policy_index.json`. Chỉ mục được xây bằng `php Back-End/database/build_policy_index.php`, cần chạy lại khi tài liệu thay đổi. Nếu không có chỉ mục hoặc embedding lỗi, hệ thống dùng tìm theo từ khoá. Mục có độ tương đồng dưới 0,62 không được đưa vào.
+- **Hiểu ý định câu hỏi cá nhân:** Gemini chỉ phân loại câu hỏi và tháng được nêu (nhận câu hỏi, không nhận dữ liệu của ai). Tháng nêu rõ trong câu hỏi luôn được ưu tiên. Nếu Gemini lỗi, dùng bộ phân loại theo từ khoá.
+- Các câu hỏi khác về chính sách được trả lời theo mục sau (Gemini).
+
+### FR-21.1 Trợ lý chính sách (Gemini)
+
+- Câu hỏi chính sách được gửi tới `POST ?action=chat/ask` với `question` 5–500 ký tự.
+- Trợ lý chỉ dùng nội dung `SRS.md` và `README.md`. Các mục được chọn bằng cách đếm từ trùng với câu hỏi (tiêu đề tính gấp đôi), tối đa 4 mục và 6000 ký tự.
+- Nếu không có mục nào liên quan thì trả lời "chưa tìm thấy" và không gọi mô hình.
+- Không đưa dữ liệu cá nhân vào câu hỏi hay ngữ cảnh. Câu trả lời không hiện trích dẫn nguồn cho người dùng; không phải tư vấn pháp lý chính thức.
+- Gọi mô hình Gemini bằng khoá `GEMINI_API_KEY` trong `configs/env.php`. Lỗi gọi mô hình trả HTTP 503 với thông báo chung.
+- Chưa có giới hạn số lần hỏi theo người dùng.
+
+## FR-20: Chấm công từ xa và công tác bằng OTP
+
+### FR-20.1 Điều kiện
+
+- Chỉ áp dụng cho ngày đã có phiếu làm từ xa hoặc công tác được HR duyệt (trạng thái `REMOTE` hoặc `BUSINESS_TRIP`). Ngày khác bị từ chối với HTTP 409 `NOT_OFF_DAY`.
+- Không cần mạng văn phòng và không cần khuôn mặt. Thay vào đó, nhân viên nhập mã OTP 6 chữ số gửi tới email của tài khoản.
+
+### FR-20.2 Gửi và xác nhận mã
+
+- Mã OTP chỉ dùng để **chấm vào**, được tạo ngẫu nhiên và chỉ lưu dạng hash (`password_hash`). Mã gắn với một ngày làm việc cụ thể và có thể gửi trước vài ngày; mã còn hiệu lực đến 09:30 của đúng ngày làm việc đó. Gửi mã cho ngày đã qua bị từ chối (HTTP 409 `PAST_DATE`). Yêu cầu OTP để chấm ra bị từ chối (HTTP 422).
+- Nhập sai tối đa 5 lần. Sai quá số lần thì khoá (HTTP 429 `OTP_LOCKED`), phải yêu cầu mã mới.
+- Mỗi mã chỉ dùng được một lần. Hết hạn trả HTTP 410 `OTP_EXPIRED`.
+- Gửi lại sau ít nhất 60 giây (HTTP 429 `RESEND_TOO_SOON`).
+- Email hiển thị đã che (`a***@domain`). Mã chỉ được lưu sau khi gửi thành công.
+- Kênh gửi cấu hình bằng `OTP_DRIVER` trong `configs/env.php`:
+  - `smtp`: gửi qua PHPMailer tới `SMTP_HOST:SMTP_PORT` (có `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` nếu máy chủ SMTP yêu cầu). Người gửi là `MAIL_FROM`. Lỗi kết nối ghi vào log, nhân viên chỉ nhận thông báo chung (HTTP 503).
+  - `mail`: gửi qua `mail()` của máy chủ, cần cấu hình gửi mail trên máy chủ. Mặc định khi không khai báo.
+  - `demo`: không gửi, trả mã về giao diện để trình diễn. **Không dùng trên môi trường thật**, vì mã sẽ lộ cho bất kỳ ai gọi API.
+- Trình diễn: dùng Mailpit (`localhost:1025`, giao diện web `http://localhost:8025`). Email không ra ngoài, xem được trên giao diện Mailpit.
+
+### FR-20.3 Ghi chấm công
+
+- Chấm vào: ghi giờ vào, trạng thái giữ nguyên `REMOTE` hoặc `BUSINESS_TRIP`. Áp dụng hạn 09:30 như FR-19.3. Quá hạn thì ngày bị ghi `ABSENT`, không tính công, và không gửi mã.
+- Chấm ra: **không cần OTP**, chỉ cần đã chấm vào trong ngày. Ghi giờ ra. Giờ làm vẫn theo phiếu đã duyệt (8 giờ), không tính lại theo giờ chấm.
+- Mỗi lần chấm ghi một dòng `attendance_punches`: `method = OTP` khi chấm vào bằng mã, `method = REMOTE` khi chấm ra; kèm IP của máy gọi.
+- OTP **không** là điều kiện để ngày từ xa/công tác được tính công. Ngày được tính theo phiếu đã duyệt, OTP chỉ ghi lại thời điểm và nhật ký. Nếu muốn bắt buộc OTP mới được tính công thì cần đổi quy tắc này.
+
+### FR-20.4 Giới hạn
+
+- OTP chứng minh nhân viên kiểm soát được email đã đăng ký, không chứng minh vị trí làm việc.
+- Chưa có giới hạn số lần gửi OTP trong ngày ngoài thời gian chờ 60 giây.
 
 ---
 
@@ -1339,6 +1461,9 @@ Các migration hiện có:
 - `021_overtime_requests.sql`.
 - `022_bhxh_years_contract_renewal.sql`.
 - `023_overtime_deadline_late_requests.sql`.
+- `024_work_location_requests.sql`, `025_weekly_work_reports.sql`.
+- `026_face_attendance.sql`: bảng `office_networks`, `face_templates`, `attendance_punches`.
+- `027_attendance_otp.sql`: bảng `attendance_otps`, cột `attendance_punches.method`.
 
 ### 8.4 Khởi tạo tài khoản mẫu
 
@@ -1483,6 +1608,7 @@ Kiểm thử UI bao gồm:
 | FR-15 | LeavePolicy, LeaveRequestModel, LeaveController | test-backend.php, App.test.jsx |
 | FR-16 | ProfileController, migration 004 | App.test.jsx |
 | FR-17 | App.jsx, Tailwind, Recharts, DESIGN.md | App.test.jsx |
+| FR-19 | FaceAttendanceController, AttendancePunchPolicy, FaceAttendanceModel, pages/employee/face-attendance.jsx, pages/admin/office-networks.jsx, lib/faceAttendance.js | test-backend.php, lib/faceAttendance.test.js; kiểm thử tích hợp thủ công trên qlns_test (18 ca) |
 
 ---
 

@@ -143,6 +143,7 @@ class EmployeeController
             $month = $currentMonth;
         }
 
+        $stored = $model->findByUserAndMonth($userId, $month);
         $records = array_map(fn ($r) => [
             'id'          => (int) $r['id'],
             'work_date'   => $r['work_date'],
@@ -151,11 +152,33 @@ class EmployeeController
             'shift_end'   => substr($r['shift_end'], 0, 5),
             'check_in'    => $r['check_in'] !== null ? substr($r['check_in'], 0, 5) : null,
             'check_out'   => $r['check_out'] !== null ? substr($r['check_out'], 0, 5) : null,
-            'status'      => $r['status'],
+            // PRESENT/LATE không có giờ chấm là nghỉ không phép (cùng quy tắc với bảng lương).
+            'status'      => AttendanceDayPolicy::effectiveStatus($r['status'], $r['check_in'], $r['check_out']),
             'work_hours'  => (float) $r['work_hours'],
             'ot_hours'    => (float) $r['ot_hours'],
             'note'        => $r['note'],
-        ], $model->findByUserAndMonth($userId, $month));
+            'virtual'     => false,
+        ], $stored);
+
+        // Ngày làm việc không có bản ghi, không có phiếu nghỉ/từ xa/công tác đã duyệt: hiển thị là vắng không phép.
+        // Chỉ hiển thị, không ghi vào CSDL. Cùng nguồn với bảng lương nên hai nơi luôn khớp.
+        foreach ((new PayrollInputs($month))->unexcusedAbsentDates($userId) as $date) {
+            $records[] = [
+                'id'          => null,
+                'work_date'   => $date,
+                'shift'       => 'Ca hành chính',
+                'shift_start' => '08:30',
+                'shift_end'   => '17:30',
+                'check_in'    => null,
+                'check_out'   => null,
+                'status'      => 'ABSENT',
+                'work_hours'  => 0.0,
+                'ot_hours'    => 0.0,
+                'note'        => 'Vắng không phép: không có chấm công trong ngày',
+                'virtual'     => true,
+            ];
+        }
+        usort($records, fn ($a, $b) => strcmp($a['work_date'], $b['work_date']));
 
         json_response(200, [
             'available' => true,

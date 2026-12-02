@@ -23,6 +23,17 @@ define('DB_OPTIONS', [
 // Chỉ cần khi Front-End gọi thẳng backend (không qua proxy của Vite).
 define('FRONTEND_ORIGIN', 'http://localhost:5173');
 
+// Gửi OTP chấm công từ xa/công tác: 'smtp' (PHPMailer), 'mail' (mặc định) hoặc 'demo' (chỉ trình diễn, KHÔNG dùng thật).
+// Demo bằng Mailpit: OTP_DRIVER='smtp', SMTP_HOST='localhost', SMTP_PORT=1025, không cần tài khoản.
+define('OTP_DRIVER', 'mail');
+define('SMTP_HOST', 'smtp.example.com');
+define('SMTP_PORT', 587);
+define('SMTP_USER', '');
+define('SMTP_PASS', '');
+define('SMTP_SECURE', 'tls');
+define('MAIL_FROM', 'no-reply@example.com');
+define('MAIL_FROM_NAME', 'QLNS');
+
 // ===== Đường dẫn nội bộ =====
 define('PATH_ROOT', dirname(__DIR__) . '/');
 define('PATH_CONTROLLER', PATH_ROOT . 'controllers/');

@@ -203,7 +203,7 @@ function AttendanceGrid({ period, rows }) {
         <CardTitle>Lưới ngày công & OT</CardTitle>
         <CardDescription>
           {editable
-            ? "Ngày công và giờ OT lấy trực tiếp từ chấm công theo ngày"
+            ? "Ngày công lấy từ chấm công theo ngày. OT chỉ tính theo phiếu đã duyệt. Gross, Net chữ nghiêng là mô phỏng khi chưa lưu phiếu."
             : "Kỳ lương đã chốt — chỉ xem, không thể chỉnh sửa"}
         </CardDescription>
       </CardHeader>
@@ -282,11 +282,19 @@ function AttendanceGrid({ period, rows }) {
                     {formatNumber(r.ot_hours)}
                   </TableCell>
                   <TableCell className="text-right text-[13px] tabular-nums max-lg:hidden">
-                    {r.payroll_item_id ? formatMoney(r.gross_salary) : "—"}
+                    {r.payroll_item_id ? (
+                      formatMoney(r.gross_salary)
+                    ) : r.sim_gross_salary != null ? (
+                      <span className="italic text-muted-foreground" title="Mô phỏng, chưa lưu phiếu">{formatMoney(r.sim_gross_salary)}</span>
+                    ) : (
+                      "—"
+                    )}
                   </TableCell>
                   <TableCell className="text-right text-[13px] font-medium tabular-nums">
                     {r.payroll_item_id ? (
                       formatMoney(r.net_salary)
+                    ) : r.sim_net_salary != null ? (
+                      <span className="italic text-muted-foreground" title="Mô phỏng, chưa lưu phiếu">{formatMoney(r.sim_net_salary)}</span>
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}

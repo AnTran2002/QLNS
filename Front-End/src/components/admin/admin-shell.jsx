@@ -43,7 +43,12 @@ import { useTheme } from "@/hooks/use-theme";
 import { ROLES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
-const isActive = (item, pathname) => (item.end ? pathname === item.to : pathname.startsWith(item.to));
+/**
+ * So khớp theo đoạn đường dẫn: "/nhan-vien/cham-cong" KHÔNG khớp "/nhan-vien/cham-cong-khuon-mat".
+ * (startsWith thuần chuỗi làm cả hai mục cùng sáng.)
+ */
+export const isActive = (item, pathname) =>
+  item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
 
 /** Mọi mục điều hướng, kể cả mục con nằm trong dropdown (`children`). */
 const flattenItems = (groups) => groups.flatMap((g) => g.items.flatMap((i) => i.children ?? [i]));

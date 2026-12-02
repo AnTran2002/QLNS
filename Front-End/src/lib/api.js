@@ -294,6 +294,40 @@ export const api = {
     callApi("overtime/review", { method: "POST", data: { id, decision, note } }),
   /** Tổng giờ OT đã duyệt của từng nhân viên trong tháng. */
   overtimeTotals: (month) => callApi("overtime/totals", { params: { month } }),
+  /** Làm việc từ xa / công tác (migration 024). */
+  myWorkLocationRequests: () => callApi("employee/work-location"),
+  createWorkLocationRequest: (data) => callApi("employee/work-location", { method: "POST", data }),
+  cancelWorkLocationRequest: (id) => callApi("employee/work-location/cancel", { method: "POST", data: { id } }),
+  workLocationRequests: ({ status, month } = {}) =>
+    callApi("work-location/requests", { params: { ...(status ? { status } : {}), ...(month ? { month } : {}) } }),
+  reviewWorkLocationRequest: ({ id, decision, note }) =>
+    callApi("work-location/review", { method: "POST", data: { id, decision, note } }),
+  /** Báo cáo công việc hằng tuần (migration 025). */
+  myWeeklyReports: () => callApi("employee/work-reports"),
+  submitWeeklyReport: ({ week_start, content }) => callApi("employee/work-reports", { method: "POST", data: { week_start, content } }),
+  missingWeeklyReports: (weekStart) => callApi("work-reports/missing", { params: { week_start: weekStart } }),
+  /** Chấm công khuôn mặt tại văn phòng (migration 026). */
+  faceStatus: () => callApi("attendance/face/status"),
+  enrollFace: ({ descriptor, consent }) => callApi("attendance/face/enroll", { method: "POST", data: { descriptor, consent } }),
+  punchFace: ({ type, descriptor }) => callApi("attendance/punch", { method: "POST", data: { type, descriptor } }),
+  /** OTP chấm công từ xa/công tác (migration 027). */
+  /** Gửi mã chấm vào cho một ngày làm từ xa/công tác (có thể gửi trước vài ngày). */
+  otpRequest: (workDate) => callApi("attendance/otp/request", { method: "POST", data: { work_date: workDate } }),
+  /** Nhập mã để chấm vào hôm nay. */
+  otpVerify: ({ code }) => callApi("attendance/otp/verify", { method: "POST", data: { code } }),
+  /** Trợ lý hỏi đáp chính sách (Gemini, chỉ dùng tài liệu SRS/README). */
+  askPolicy: ({ conversationId, question }) =>
+    callApi("chat/ask", { method: "POST", data: { question, ...(conversationId ? { conversation_id: conversationId } : {}) } }),
+  /** Poly AI: đoạn chat mới (có câu chào), lịch sử, và tin nhắn của một đoạn chat. */
+  chatNew: () => callApi("chat/new", { method: "POST" }),
+  chatConversations: () => callApi("chat/conversations"),
+  chatMessages: (conversationId) => callApi("chat/messages", { params: { conversation_id: conversationId } }),
+  /** Xoá một đoạn chat của chính người dùng. */
+  chatDelete: (conversationId) => callApi("chat/delete", { method: "POST", data: { conversation_id: conversationId } }),
+  /** Chấm ra làm từ xa/công tác, không cần OTP. */
+  remoteCheckout: () => callApi("attendance/remote/checkout", { method: "POST" }),
+  officeNetworks: () => callApi("office/networks"),
+  addOfficeNetwork: (data) => callApi("office/networks", { method: "POST", data }),
   /** HR: phiếu ngoại lệ cho phiếu đã quá hạn; người khác với người tạo phải duyệt. */
   createLateOvertimeRequest: (data) => callApi("overtime/late", { method: "POST", data }),
   /** Áp dụng giờ OT theo giờ ra cho kỳ đang nháp; lý do 10–500 ký tự. */

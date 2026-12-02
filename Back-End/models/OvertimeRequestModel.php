@@ -1,5 +1,6 @@
 <?php
 
+require_once __DIR__ . '/BaseModel.php';
 require_once __DIR__ . '/../services/OvertimePolicy.php';
 
 /** Phiếu làm thêm giờ (migration 021). Chỉ phiếu APPROVED mới là căn cứ tính OT. */

@@ -40,7 +40,7 @@ class AttendanceRecordModel extends BaseModel
              WHERE user_id = :user_id
                AND work_date >= :start_date
                AND work_date < :end_date
-               AND status IN ('PRESENT', 'LATE', 'REMOTE')
+               AND status IN ('PRESENT', 'LATE', 'REMOTE', 'BUSINESS_TRIP')
              ORDER BY work_date ASC"
         );
         $stmt->execute([
@@ -88,7 +88,7 @@ class AttendanceRecordModel extends BaseModel
              FROM {$this->table}
              WHERE work_date >= :start_date AND work_date < :end_date
                AND work_date <= :through_date
-               AND status IN ('PRESENT', 'LATE', 'REMOTE')
+               AND status IN ('PRESENT', 'LATE', 'REMOTE', 'BUSINESS_TRIP')
              GROUP BY user_id"
         );
         $stmt->execute([

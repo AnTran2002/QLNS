@@ -76,18 +76,24 @@ class PayrollController
             if (!$attendanceModel->tableExists()) {
                 return json_response(409, null, 'Chưa có bảng chấm công theo ngày — hãy chạy migration 004_avatar_daily_attendance.sql');
             }
-            $workedDaysByUser = $attendanceModel->workedDaysByUserForMonth($period['month_year']);
             $inputs = new PayrollInputs($period['month_year']);
             $standardDays = (new PayrollModel())->syncStandardDays($period);
             $items = $model->getAttendanceRows($periodId);
             foreach ($items as &$item) {
                 $userId = (int) $item['user_id'];
-                $item['actual_days'] = $workedDaysByUser[$userId] ?? 0;
+                // Lấy từ cùng nguồn với bước tính lương (PayrollInputs) để ngày công và lương mô phỏng khớp nhau.
+                $item['actual_days'] = $inputs->payrollActualDays($userId);
                 $item['ot_hours'] = $inputs->otHours($userId);
-                if ($item['payroll_item_id'] !== null && $item['base_salary'] !== null) {
+                if ($item['base_salary'] !== null) {
                     $calculation = $inputs->calculate($item, $standardDays, (float) $item['ot_hours']);
-                    foreach (['gross_salary', 'social_insurance', 'tax_deduction', 'personal_tax', 'net_salary'] as $field) {
-                        $item[$field] = $calculation[$field];
+                    if ($item['payroll_item_id'] !== null) {
+                        foreach (['gross_salary', 'social_insurance', 'tax_deduction', 'personal_tax', 'net_salary'] as $field) {
+                            $item[$field] = $calculation[$field];
+                        }
+                    } else {
+                        // Chưa lưu phiếu: chỉ MÔ PHỎNG từ ngày công, OT đã duyệt và các khoản khác. Không ghi vào CSDL.
+                        $item['sim_gross_salary'] = (float) $calculation['gross_salary'];
+                        $item['sim_net_salary'] = (float) $calculation['net_salary'];
                     }
                 }
             }
@@ -1101,8 +1107,11 @@ class PayrollController
         foreach ([
             'base_salary', 'insurance_salary', 'allowance', 'actual_days', 'ot_hours',
             'gross_salary', 'social_insurance', 'tax_deduction', 'personal_tax', 'net_salary',
+            'sim_gross_salary', 'sim_net_salary',
         ] as $field) {
-            $row[$field] = $row[$field] === null ? null : (float) $row[$field];
+            if (array_key_exists($field, $row)) {
+                $row[$field] = $row[$field] === null ? null : (float) $row[$field];
+            }
         }
         return $row;
     }

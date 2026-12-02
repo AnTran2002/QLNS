@@ -101,7 +101,7 @@ class PayrollPeriodService
                 }
 
                 $actualDays = (float) $row['actual_days'];
-                $currentActualDays = $inputs->actualDays((int) $row['user_id']);
+                $currentActualDays = $inputs->payrollActualDays((int) $row['user_id']);
                 if ($actualDays !== (float) $currentActualDays) {
                     $staleAttendance[] = $row['employee_code'];
                 }
