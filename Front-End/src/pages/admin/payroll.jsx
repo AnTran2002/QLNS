@@ -14,6 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState, ErrorState, FormError, LoadingState, PageHeader, PeriodStatusBadge, PersonAvatar } from "@/components/app/kit";
 import { MoneyShort, Reveal, SPRING } from "@/components/app/motion";
 import { PayslipBreakdown, PayslipHeader } from "@/components/app/payslip";
+import { PayrollExtrasSection } from "@/pages/admin/payroll-extras";
+import { OvertimeCheckSection } from "@/pages/admin/overtime-check";
 import { api, payrollExportUrl } from "@/lib/api";
 import { formatMoney, formatNumber, formatPeriod } from "@/lib/format";
 
@@ -287,6 +289,13 @@ export default function PayrollPage() {
                 ))}
               </dl>
             </section>
+          </Reveal>
+
+          <Reveal delay={120}>
+            <PayrollExtrasSection period={period} editable={editable} periods={periods} employees={employeesQuery.data ?? []} />
+          </Reveal>
+          <Reveal delay={140}>
+            <OvertimeCheckSection period={period} />
           </Reveal>
 
           {itemsQuery.isPending ? (

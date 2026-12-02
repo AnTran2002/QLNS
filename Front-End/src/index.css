@@ -450,6 +450,8 @@
   .no-print {
     display: none !important;
   }
+
+  /* In phiếu lương: chỉ in khu vực #payslip-print, không in lớp giao diện phía sau dialog. */
 }
 
 /* Hướng dẫn lần đầu: làm nổi bật mục menu của bước hiện tại. */

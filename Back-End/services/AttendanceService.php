@@ -169,6 +169,13 @@ class AttendanceService
             }
 
             $otHours = $this->nonNegativeNumber($entry['ot_hours'] ?? null, 'ot_hours', $index);
+            // OT chỉ đến từ phiếu làm thêm đã được HR duyệt (migration 021). Không nhập tay giờ OT.
+            if ($otHours > 0) {
+                throw new AttendanceException(422, 'Giờ làm thêm chỉ được tính từ phiếu làm thêm đã được Nhân sự duyệt. Không nhập OT thủ công.', [
+                    'entry_index' => $index,
+                    'field' => 'ot_hours',
+                ]);
+            }
             if ($otHours > $daysInMonth * 24) {
                 throw new AttendanceException(422, 'ot_hours vượt giới hạn giờ trong tháng', [
                     'entry_index' => $index,

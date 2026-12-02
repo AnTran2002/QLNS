@@ -7,6 +7,7 @@ import { EarningsChart } from "@/components/employee/earnings-chart";
 import { EmptyState, ErrorState, LoadingState, PeriodStatusBadge, Segmented } from "@/components/app/kit";
 import { Reveal } from "@/components/app/motion";
 import { PayslipBreakdown, PayslipHeader } from "@/components/app/payslip";
+import { printPayslip } from "@/lib/print";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -146,7 +147,7 @@ export default function EmployeePayslips() {
               </CardHeader>
               <CardContent className="p-4 sm:p-5">
                 {selectedPayslip ? (
-                  <div className="grid gap-4">
+                  <div id="payslip-print" className="grid gap-4">
                     <PayslipHeader
                       name={data?.user_info?.full_name}
                       code={data?.user_info?.employee_code}
@@ -163,7 +164,7 @@ export default function EmployeePayslips() {
                       </p>
                     )}
                     <div className="no-print flex flex-wrap justify-end gap-2">
-                      <Button variant="outline" onClick={() => window.print()}>
+                      <Button variant="outline" onClick={() => printPayslip()}>
                         <Printer /> In
                       </Button>
                       {selectedPublished && (

@@ -84,12 +84,12 @@ Sau khi rà các chức năng một hệ thống HR cần có, phần **đơn ng
 Front-End/src/test-setup.js      jest-dom + polyfill matchMedia/ResizeObserver/IntersectionObserver
 Front-End/src/App.test.jsx       luồng UI: đăng nhập, phân quyền, chấm công & OT, cổng NV, nghỉ phép
 Front-End/src/lib/lib.test.js    hàm thuần: lịch tháng, nghỉ phép, lương tạm tính, định dạng
-test-backend.php                 60 kiểm thử LeavePolicy + PayrollEngine (không cần CSDL/PHPUnit)
+test-backend.php                 113 kiểm thử LeavePolicy, PayrollEngine, mật khẩu, phụ lục hợp đồng (không cần CSDL/PHPUnit)
 ```
 
 Cấu hình Vitest nằm ngay trong `Front-End/vite.config.js` (khối `test`). Các script phụ (`serve.sh`, `smoke.sh`, `migrate.php`, `link-frontend.js`) đã bỏ — thay bằng `npm run backend` và phpMyAdmin / `mysql`.
 
-Kết quả lần chạy gần nhất: **Back-End 60/60** (bao gồm các biên biểu thuế, giảm trừ và OT miễn thuế).
+Kết quả lần chạy gần nhất: **Back-End 113/113** (bao gồm các biên biểu thuế, giảm trừ, OT miễn thuế, trợ cấp ốm đau, thưởng/tạm ứng và phụ lục hợp đồng). **Front-End 36/36**.
 
 ### 1.7 Chạy trên nhiều máy (Windows + macOS) a
 
@@ -105,6 +105,19 @@ Mọi danh mục (chi nhánh, phòng ban, loại hợp đồng, lương tối th
 - **Lương tạm tính** — thẻ trên trang Tổng quan của nhân viên (`?action=employee/payroll-estimate`): lương đến hôm nay theo ngày công đã chấm + dự kiến cuối tháng, bảo hiểm từng loại, thuế TNCN theo bậc; nút "Xem cách tính" mở công thức chi tiết. Phiếu lương kỳ đã tính có bảng chi tiết (OT theo hệ số, BHXH/BHYT/BHTN, giảm trừ, thuế từng bậc, phần công ty đóng).
 - **Hướng dẫn lần đầu** — nhân viên đăng nhập lần đầu được dẫn qua 7 bước; xem lại trong menu tài khoản → "Xem lại hướng dẫn".
 - Chức năng tuyển dụng (trang ứng tuyển công khai, link hợp đồng cho ứng viên, EmailJS) đã bỏ — `migrations/010_remove_recruitment.sql` xoá bảng `job_applications` khỏi database cũ.
+
+---
+
+### 1.9 Bảo mật, lương và vòng đời hợp đồng (migration 018, 019)
+
+- **Mật khẩu tạm:** hợp đồng được duyệt cấp mật khẩu tạm ngẫu nhiên, nhân viên phải đổi ở lần đăng nhập đầu. Mật khẩu cố định `123456` đã bỏ.
+- **Trợ cấp ốm đau BHXH** (75% lương đóng BHXH theo ngày công), không chịu thuế, cộng vào thực nhận.
+- **Thưởng** (chịu thuế, cộng Gross), **tạm ứng** và **khấu trừ khác** (trừ vào thực nhận) theo kỳ đang DRAFT.
+- **Sửa sai kỳ đã khóa/đã chi trả** bằng khoản điều chỉnh cộng vào kỳ sau; kỳ đã chi không mở lại.
+- **Miễn thuế phụ cấp theo khoản:** cơ chế có sẵn, mức mặc định 0 chờ kế toán xác nhận.
+- **Hợp đồng:** cảnh báo hết hạn, chấm dứt hợp đồng (nhân viên chuyển "Đã thôi việc" và không còn trong bảng lương sau ngày chấm dứt), phụ lục thay đổi chức danh, chi nhánh, phòng ban, thời giờ làm việc, phép năm.
+
+Chi tiết nghiệp vụ và API xem [SRS.md](SRS.md) (FR-09.13 đến FR-09.16, FR-18).
 
 ---
 
@@ -127,6 +140,11 @@ mysql -u root -p qlns < Back-End/database/migrations/009_recruitment_contracts_p
 mysql -u root -p qlns < Back-End/database/migrations/010_remove_recruitment.sql
 mysql -u root -p qlns < Back-End/database/migrations/011_notifications.sql
 mysql -u root -p qlns < Back-End/database/migrations/012_functional_roles.sql
+mysql -u root -p qlns < Back-End/database/migrations/018_password_change_payroll_extras.sql
+mysql -u root -p qlns < Back-End/database/migrations/019_contract_lifecycle_addenda.sql
+mysql -u root -p qlns < Back-End/database/migrations/020_attendance_ot_corrections.sql
+mysql -u root -p qlns < Back-End/database/migrations/021_overtime_requests.sql
+mysql -u root -p qlns < Back-End/database/migrations/022_bhxh_years_contract_renewal.sql
 php Back-End/database/backfill_payroll_breakdown.php   # ghi chi tiết phiếu lương cho các kỳ cũ
 
 # 2. Back-End

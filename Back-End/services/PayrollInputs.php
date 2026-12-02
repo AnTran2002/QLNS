@@ -2,6 +2,9 @@
 
 require_once __DIR__ . '/PayrollEngine.php';
 require_once __DIR__ . '/PublicHolidays.php';
+require_once __DIR__ . '/ContractAllowance.php';
+require_once __DIR__ . '/SickLeavePolicy.php';
+require_once __DIR__ . '/LeavePolicy.php';
 require_once __DIR__ . '/../models/BaseModel.php';
 
 /**
@@ -21,6 +24,10 @@ class PayrollInputs extends BaseModel
     private array $profiles = [];
     /** Chênh lệch từ kỳ đã chi trả trước đó được cộng vào kỳ này: [user_id => tổng gross]. */
     private array $adjustments = [];
+    /** Thưởng/tạm ứng/khấu trừ trong tháng: [user_id => [kind => tổng tiền]] (migration 018). */
+    private array $extras = [];
+    /** Số ngày ốm đã hưởng trong năm trước tháng tính: [user_id => ngày làm việc] (để áp trần ốm đau). */
+    private array $priorSick = [];
 
     public function __construct(string $month, ?string $throughDate = null)
     {
@@ -60,6 +67,7 @@ class PayrollInputs extends BaseModel
         $att = $this->attendance[$userId] ?? [];
         $leave = $this->leave[$userId] ?? [];
         $profile = $this->profiles[$userId] ?? [];
+        $extras = $this->extras[$userId] ?? [];
 
         $otWeekend = (float) ($att['ot_weekend'] ?? 0);
         $otHoliday = (float) ($att['ot_holiday'] ?? 0);
@@ -71,10 +79,10 @@ class PayrollInputs extends BaseModel
             }
         }
 
-        // Ngày nghỉ lễ đã đi làm (thứ 2–6): không tính là công thường mà được trả 300% (làm thêm ngày lễ, Điều 98 & 112),
-        // nên tự cộng 8 giờ OT ngày lễ cho mỗi ngày và bớt khỏi ngày công thường.
+        // Đi làm vào ngày lễ (thứ 2–6): ngày đó được tính là ngày công thực tế (trả 100%), và phần làm việc
+        // được trả thêm 300% theo Điều 98 BLLĐ 2019. Đây KHÔNG phải làm thêm giờ, nên không cộng vào giờ OT.
+        // Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt (migration 021).
         $workedHolidayDays = count(array_filter(array_keys($workedHolidays), fn ($d) => self::isWeekday((string) $d)));
-        $autoHolidayHours = $workedHolidayDays * PayrollConfig::STANDARD_HOURS_PER_DAY;
 
         return PayrollEngine::calculateDetailed([
             'base_salary' => (float) $row['base_salary'],
@@ -82,13 +90,17 @@ class PayrollInputs extends BaseModel
             'insurance_salary' => (float) $row['insurance_salary'],
             'dependents' => (int) $row['dependents_count'],
             'standard_days' => $standardDays,
+            // Ngày lễ đã đi làm không tính là ngày công thường: được trả tổng 300% lương giờ (không cộng thêm 100%).
             'actual_days' => $this->actualDays($userId) - $workedHolidayDays + $projectDays,
             'paid_leave_days' => (float) (($leave['ANNUAL'] ?? 0) + ($leave['OTHER'] ?? 0)),
             'holiday_days' => $holidayDays,
-            'prior_adjustment' => (float) ($this->adjustments[$userId] ?? 0),
-            'ot_hours' => $otHours + $autoHolidayHours,
+            // Khoản điều chỉnh dương cộng vào gross; khoản âm là thu hồi, trừ vào thực nhận và bị giới hạn 30%.
+            'prior_adjustment' => max(0.0, (float) ($this->adjustments[$userId] ?? 0)),
+            'recovery' => max(0.0, -(float) ($this->adjustments[$userId] ?? 0)),
+            'ot_hours' => $otHours,
+            'holiday_work_hours' => $workedHolidayDays * PayrollConfig::STANDARD_HOURS_PER_DAY,
             'ot_weekend_hours' => $otWeekend,
-            'ot_holiday_hours' => $otHoliday + $autoHolidayHours,
+            'ot_holiday_hours' => $otHoliday,
             'tax_year' => (int) substr($this->month, 0, 4),
             'region' => $profile['region'] ?? 'I',
             'salary_rate' => $this->salaryRate($profile),
@@ -96,8 +108,28 @@ class PayrollInputs extends BaseModel
             'remote_days' => (float) ($att['remote'] ?? 0),
             'absent_days' => (float) ($att['absent'] ?? 0),
             'unpaid_leave_days' => (float) ($leave['UNPAID'] ?? 0),
-            'sick_leave_days' => (float) ($leave['SICK'] ?? 0),
+            // Ngày ốm được trợ cấp BHXH không vượt trần theo số năm đóng và số ngày đã hưởng trong năm.
+            'sick_leave_days' => SickLeavePolicy::allowedThisMonth(
+                SickLeavePolicy::maxDays(isset($profile['bhxh_years']) ? (int) $profile['bhxh_years'] : null),
+                (float) ($this->priorSick[$userId] ?? 0),
+                (float) ($leave['SICK'] ?? 0)
+            ),
+            'bonus' => (float) ($extras['BONUS'] ?? 0),
+            'advance' => (float) ($extras['ADVANCE'] ?? 0),
+            'deduction' => (float) ($extras['DEDUCTION'] ?? 0),
+            'allowance_exempt' => $this->allowanceExempt($profile, (float) $row['allowance']),
         ]);
+    }
+
+    /** Phần phụ cấp được miễn thuế theo mức trần từng khoản (PayrollConfig::TAX_EXEMPT_ALLOWANCE_CAPS, mặc định 0). */
+    private function allowanceExempt(array $profile, float $allowanceTotal): float
+    {
+        $items = ContractAllowance::itemsFrom($profile['allowance_items'] ?? null, $allowanceTotal);
+        $exempt = 0.0;
+        foreach (PayrollConfig::TAX_EXEMPT_ALLOWANCE_CAPS as $type => $cap) {
+            $exempt += min((float) ($items[$type] ?? 0), (float) $cap);
+        }
+        return $exempt;
     }
 
     /** Tổng giờ làm thêm đã chấm đến hôm nay. */
@@ -249,10 +281,42 @@ class PayrollInputs extends BaseModel
             }
         }
 
+        if ($this->tableExists('payroll_extras')) {
+            $stmt = $this->db->prepare(
+                'SELECT e.user_id, e.kind, SUM(e.amount) AS total
+                 FROM payroll_extras e
+                 JOIN payroll_periods p ON p.id = e.period_id
+                 WHERE p.month_year = :m
+                 GROUP BY e.user_id, e.kind'
+            );
+            $stmt->execute(['m' => $this->month]);
+            foreach ($stmt->fetchAll() as $r) {
+                $this->extras[(int) $r['user_id']][$r['kind']] = (float) $r['total'];
+            }
+        }
+
+        // Ngày ốm đã được duyệt trước tháng này trong cùng năm, để áp trần 30/40/60 ngày (SickLeavePolicy).
+        $yearStart = substr($this->month, 0, 4) . '-01-01';
+        $monthStart = $this->month . '-01';
+        if ($this->tableExists('leave_requests')) {
+            $stmt = $this->db->prepare(
+                "SELECT user_id, start_date, end_date FROM leave_requests
+                 WHERE type = 'SICK' AND status = 'APPROVED' AND end_date >= :ys AND start_date < :ms"
+            );
+            $stmt->execute(['ys' => $yearStart, 'ms' => $monthStart]);
+            $dayBefore = (new DateTimeImmutable($monthStart))->modify('-1 day')->format('Y-m-d');
+            foreach ($stmt->fetchAll() as $l) {
+                $from = max($l['start_date'], $yearStart);
+                $to = min($l['end_date'], $dayBefore);
+                $uid = (int) $l['user_id'];
+                $this->priorSick[$uid] = ($this->priorSick[$uid] ?? 0) + count(LeavePolicy::workdays($from, $to));
+            }
+        }
+
         $hasBranches = $this->tableExists('branches');
         $stmt = $this->db->query(
             $hasBranches
-                ? "SELECT u.id, b.region, c.start_date, c.probation_days, c.probation_salary_rate
+                ? "SELECT u.id, u.bhxh_years, b.region, c.start_date, c.probation_days, c.probation_salary_rate, c.allowance_items
                    FROM users u
                    LEFT JOIN branches b ON b.id = u.branch_id
                    LEFT JOIN contracts c ON c.id = (SELECT c2.id FROM contracts c2 WHERE c2.user_id = u.id ORDER BY c2.created_at DESC, c2.id DESC LIMIT 1)"

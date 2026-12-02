@@ -225,7 +225,7 @@ HR tạo nhân viên với tối thiểu các thông tin:
 
 ### FR-03.4
 
-Mật khẩu mặc định của nhân viên mới là `123456`; tài khoản cần đổi lại bằng công cụ khởi tạo mật khẩu trong môi trường triển khai.
+Mỗi tài khoản mới được tạo khi duyệt hợp đồng nhận một mật khẩu tạm ngẫu nhiên 12 ký tự (chỉ hiển thị một lần khi duyệt), không còn mật khẩu cố định. Tài khoản này bị buộc đổi mật khẩu ở lần đăng nhập đầu (xem FR-18.1).
 
 ### FR-03.5
 
@@ -509,6 +509,42 @@ Thuế được tính theo giả định nhân viên là cá nhân cư trú làm
 ### FR-09.12
 
 Hệ thống chưa xử lý quyết toán thuế năm, cá nhân không cư trú, hợp đồng ngắn hạn hoặc tổng hợp nhiều nguồn thu nhập.
+
+### FR-09.13 Trợ cấp ốm đau BHXH
+
+Ngày ốm (từ bảng nghỉ phép loại `SICK`) được trợ cấp 75% mức lương đóng BHXH theo ngày công chuẩn: `BHXH_base ÷ công chuẩn × số ngày ốm × 75%`. Khoản này do quỹ BHXH chi trả nên không cộng vào Gross, không chịu thuế TNCN, nhưng được cộng vào thực nhận. Giới hạn 30 ngày/năm theo số năm đóng BHXH chưa được kiểm tra xuyên kỳ; hiện chỉ kiểm soát trong từng kỳ.
+
+### FR-09.14 Thưởng, tạm ứng, khấu trừ khác
+
+ACCOUNTANT ghi khoản vào kỳ đang `DRAFT` (`payroll/extras`), mỗi khoản phải có lý do 10–500 ký tự:
+
+- `BONUS`: thưởng, cộng vào Gross và chịu thuế TNCN.
+- `ADVANCE`: tạm ứng, chỉ trừ vào thực nhận, không ảnh hưởng thuế hay bảo hiểm.
+- `DEDUCTION`: khấu trừ khác, chỉ trừ vào thực nhận.
+
+Sau khi thêm hoặc xoá khoản, phải chạy lại bảng lương để cập nhật thực nhận.
+
+### FR-09.15 Miễn thuế phụ cấp theo khoản
+
+Phụ cấp được tách theo khoản (ăn trưa, đi lại, điện thoại, khác). Mức miễn thuế cho từng khoản nằm trong `PayrollConfig::TAX_EXEMPT_ALLOWANCE_CAPS`. Mặc định mọi mức là 0, tức chưa miễn khoản nào. Kế toán phải xác nhận mức trước khi đặt số dương.
+
+### FR-07.10 Giờ làm thêm theo giờ ra thực tế
+
+Giờ OT của ngày trong tuần được tính từ giờ ra: `OT = giờ ra − giờ kết thúc ca`, không bỏ phút nào. Nếu làm tròn, chỉ làm tròn lên đến 0,01 giờ (`OvertimePolicy`), để không thiệt người lao động. Ngày nghỉ hằng tuần và ngày lễ không đối chiếu tự động. Giới hạn 40 giờ/tháng và 300 giờ/năm được kiểm tra (BLLĐ 2019 Điều 107).
+
+Kế toán đối chiếu bằng `payroll/overtime-check` (chỉ đọc). Áp dụng bằng POST cùng endpoint, chỉ cho kỳ đang nháp, bắt buộc lý do 10–500 ký tự. Mỗi thay đổi được ghi vào `attendance_ot_corrections` (giá trị cũ, mới, lý do, người thực hiện). Áp dụng bị từ chối nếu làm vượt 40 giờ/tháng của bất kỳ nhân viên nào. Sau khi áp dụng phải chạy lại bảng lương.
+
+### FR-09.17 Làm việc vào ngày lễ, tết
+
+Ngày lễ có đi làm được trả TỔNG 300% lương giờ cho số giờ đã làm (3 lần lương giờ, không cộng thêm lương ngày công), theo Điều 98 BLLĐ 2019. Ngày đó không được tính là ngày công thường và không cộng vào giờ OT, nên không cần phiếu. Phần vượt lương giờ thường (2 lần lương giờ) được miễn thuế TNCN theo cách áp dụng cho làm thêm giờ.
+
+### FR-09.18 Trần ngày hưởng ốm đau BHXH
+
+Trợ cấp ốm đau (75% lương đóng BHXH) chỉ tính cho số ngày không vượt trần theo số năm đóng BHXH (`users.bhxh_years`): dưới 15 năm: 30 ngày/năm; từ 15 đến dưới 30 năm: 40 ngày/năm; từ 30 năm trở lên: 60 ngày/năm. Số ngày đã hưởng trước đó trong năm được cộng dồn từ các phiếu nghỉ ốm đã duyệt. Số năm đóng BHXH trong database hiện là dữ liệu DEMO.
+
+### FR-09.16 Sửa sai kỳ đã khóa hoặc đã chi trả
+
+Kỳ `LOCKED` và `PAID` không được mở lại. Sai sót được sửa bằng khoản điều chỉnh (`payroll/prior-adjustments`): kỳ gốc giữ nguyên, khoản chênh lệch (có thể âm, lý do 10–500 ký tự) được cộng vào kỳ đích đang `DRAFT` sau kỳ gốc.
 
 ---
 
@@ -814,6 +850,48 @@ Giao diện dùng ngôn ngữ thiết kế Apple: nền sáng/tối, xanh dươn
 
 ---
 
+## FR-18: Bảo mật tài khoản và vòng đời hợp đồng
+
+### FR-18.1 Mật khẩu tạm bắt buộc đổi
+
+- Tài khoản tạo từ hợp đồng có `users.must_change_password = 1`.
+- Khi cờ này bật, router chặn mọi API trừ `me`, `logout`, `login`, `meta` và `auth/change-password`, trả HTTP 403 với mã `PASSWORD_CHANGE_REQUIRED`.
+- Giao diện hiển thị màn hình đổi mật khẩu trước khi vào bất kỳ khu vực nào.
+- Mật khẩu mới tối thiểu 8 ký tự, gồm chữ và số, không trùng `123456` và không trùng mật khẩu cũ. Sau khi đổi, cờ được tắt.
+- Tài khoản cũ trước migration 018 không bị ép đổi tự động. Muốn buộc đổi, chạy `UPDATE users SET must_change_password = 1;`.
+
+### FR-18.2 Cảnh báo hợp đồng sắp hết hạn
+
+HR xem danh sách hợp đồng xác định thời hạn đang hiệu lực đã hết hạn hoặc sẽ hết hạn trong N ngày (`contracts/expiring`, mặc định 30). Mỗi dòng có trạng thái `EXPIRED` hoặc `EXPIRING`.
+
+### FR-18.3 Chấm dứt hợp đồng
+
+HR chấm dứt hợp đồng với ngày chấm dứt và lý do 10–500 ký tự (`contracts/terminate`). Hợp đồng chuyển `status = TERMINATED`, hồ sơ nhân viên chuyển "Đã thôi việc" và nhân viên nhận thông báo. Hợp đồng đã chấm dứt không lập phụ lục được nữa. Khi tính lương, nhân viên có hợp đồng chấm dứt trước đầu kỳ bị loại khỏi kỳ; nghỉ giữa tháng vẫn được tính theo ngày công thực tế.
+
+### FR-18.4 Phụ lục hợp đồng
+
+HR thay đổi các điều khoản không phải lương qua phụ lục (`contracts/addenda`): chức danh, chi nhánh, phòng ban, số giờ và số ngày làm việc, số ngày phép năm. Mỗi phụ lục lưu giá trị cũ, giá trị mới và lý do. Phụ lục áp dụng ngay trong ngày ghi nhận (ngày hiệu lực phải là hôm nay) và phải đáp ứng các ngưỡng pháp lý như hợp đồng gốc (ví dụ phép năm tối thiểu 12 ngày, không quá 8 giờ mỗi ngày). Thay đổi lương vẫn đi qua điều chỉnh lương (FR-05).
+
+---
+
+### FR-18.5 Gia hạn hợp đồng xác định thời hạn
+
+HR gia hạn hợp đồng xác định thời hạn đang hiệu lực (`contracts/renew`) với số hợp đồng mới và lý do 10–500 ký tự. Hợp đồng mới bắt đầu ngay sau ngày hết hạn cũ (không trước hôm nay), sao chép điều khoản lương và công việc; hợp đồng cũ chuyển trạng thái `ENDED`. Theo Điều 20 BLLĐ 2019: nếu đã có hai hợp đồng xác định thời hạn, lần gia hạn tiếp theo bắt buộc thành không xác định thời hạn. Mỗi lần gia hạn ghi phụ lục (lý do) và thông báo cho nhân viên.
+
+### FR-01.7 Chặn tài khoản đã thôi việc
+
+Tài khoản có trạng thái "Đã thôi việc" không đăng nhập được (HTTP 403). Phiên còn mở của người đó không dùng được bất kỳ API nào, kể cả `me`, chỉ còn đăng xuất.
+
+### FR-07.12 Hạn tạo phiếu và phiếu ngoại lệ
+
+Nhân viên chỉ tạo được phiếu làm thêm trong 7 ngày kể từ ngày làm thêm (`OvertimePolicy::REQUEST_DEADLINE_DAYS`, quy định nội bộ cần công ty xác nhận). Quá hạn thì HR mở phiếu ngoại lệ (`overtime/late`) kèm lý do quá hạn; người tạo phiếu ngoại lệ không được tự duyệt. Không tạo phiếu cho kỳ lương đã khoá, và không duyệt phiếu thuộc kỳ đã khoá. Tổng giờ OT (phiếu đang chờ và đã duyệt) trong tháng không vượt 40 giờ. Một script nhắc hạn (`database/overtime_deadline_reminder.php`) gửi thông báo cho nhân viên còn 1 ngày để tạo phiếu, chạy hằng ngày bằng bộ lập lịch của hệ điều hành.
+
+### FR-07.11 Khoá nhập OT thủ công
+
+Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt. Mọi nhập OT lớn hơn 0 (kể cả Excel) bị từ chối với HTTP 422. Màn hình chấm công của kế toán chỉ hiển thị OT theo phiếu đã duyệt. Nhân viên và HR nhận thông báo khi phiếu được duyệt hoặc từ chối.
+
+---
+
 ## 4. API yêu cầu
 
 ### 4.1 Chuẩn API
@@ -850,6 +928,7 @@ Giao diện dùng ngôn ngữ thiết kế Apple: nền sáng/tối, xanh dươn
 | Xác thực | `login` | POST | Không |
 | Xác thực | `me` | GET | Đăng nhập |
 | Xác thực | `logout` | GET | Đăng nhập |
+| Xác thực | `auth/change-password` | POST | Đăng nhập (bắt buộc khi có mật khẩu tạm) |
 | Nhân viên | `employee/dashboard` | GET | Đăng nhập (dữ liệu của chính mình) |
 | Chấm công | `employee/attendance` | GET | Đăng nhập (dữ liệu của chính mình) |
 | Nghỉ phép | `employee/leave` | GET/POST | Đăng nhập (dữ liệu của chính mình) |
@@ -861,6 +940,9 @@ Giao diện dùng ngôn ngữ thiết kế Apple: nền sáng/tối, xanh dươn
 | Hợp đồng | `contracts/show` | GET | HR |
 | Hợp đồng | `contracts/update` | PUT | HR |
 | Hợp đồng | `contracts/adjustments` | GET/POST | HR |
+| Hợp đồng | `contracts/expiring` | GET | HR |
+| Hợp đồng | `contracts/terminate` | POST | HR |
+| Hợp đồng | `contracts/addenda` | GET/POST | HR |
 | Nhân viên | `employees` | GET | HR |
 | Nhân viên | `employees/show` | GET | HR |
 | Nhân viên | `employees/create` | POST | HR |
@@ -877,6 +959,10 @@ Giao diện dùng ngôn ngữ thiết kế Apple: nền sáng/tối, xanh dươn
 | Lương | `payroll/lock` | POST | ACCOUNTANT |
 | Lương | `payroll/bank-account` | PUT/POST | ACCOUNTANT |
 | Lương | `payroll/export-bank-transfers` | GET | ACCOUNTANT |
+| Lương | `payroll/extras` | GET/POST | ACCOUNTANT |
+| Lương | `payroll/extras/delete` | POST | ACCOUNTANT |
+| Lương | `payroll/prior-adjustments` | POST | ACCOUNTANT |
+| Lương | `payroll/overtime-check` | GET (đối chiếu) / POST (áp dụng, kỳ DRAFT) | ACCOUNTANT |
 | Lương | `payroll/payslip` | GET | Đăng nhập (phiếu lương của chính mình) |
 | Lương | `payroll/payslip/download` | GET | Đăng nhập (phiếu lương của chính mình) |
 
@@ -994,6 +1080,18 @@ Mỗi nhân viên chỉ có một bản ghi một ngày.
 - `review_note`.
 - `reviewed_at`.
 - `created_at`.
+
+## 5.9 Bảng `payroll_extras` (migration 018)
+
+- `period_id`, `user_id`.
+- `kind`: `BONUS`, `ADVANCE`, `DEDUCTION`.
+- `amount`, `reason`, `created_by`, `created_at`.
+
+## 5.10 Bảng `contract_addenda` và cột vòng đời hợp đồng (migration 019)
+
+- `contracts.status`: `ACTIVE` hoặc `TERMINATED`; kèm `termination_date`, `termination_reason`, `terminated_by`.
+- `contract_addenda`: `contract_id`, `field`, `old_value`, `new_value`, `effective_date`, `reason`, `created_by`, `created_at`.
+- `users.must_change_password` (migration 018) bật khi tài khoản được tạo từ hợp đồng.
 
 ## 5.8 Quan hệ chính
 
@@ -1234,6 +1332,13 @@ Các migration hiện có:
 - `006_contract_salary_adjustments.sql`.
 - `007_recalculate_pit_2026.sql`.
 - `008_payroll_change_audit.sql`.
+- `009_recruitment_contracts_payroll_detail.sql` đến `017_profile_change_reason.sql`.
+- `018_password_change_payroll_extras.sql`.
+- `019_contract_lifecycle_addenda.sql`.
+- `020_attendance_ot_corrections.sql`.
+- `021_overtime_requests.sql`.
+- `022_bhxh_years_contract_renewal.sql`.
+- `023_overtime_deadline_late_requests.sql`.
 
 ### 8.4 Khởi tạo tài khoản mẫu
 
@@ -1285,7 +1390,7 @@ Phạm vi:
 - Quy tắc kỳ lương.
 - Quy tắc điều chỉnh hợp đồng.
 
-Kết quả cổng bộ gần nhất: 60/60 kiểm thử Back-End đạt.
+Kết quả cổng bộ gần nhất: 113/113 kiểm thử Back-End đạt.
 
 ### 9.2 Kiểm thử Front-End
 
@@ -1323,7 +1428,8 @@ Kiểm thử UI bao gồm:
 - Phiếu lương không lộ cho nhân viên ở kỳ chưa công bố.
 - Tài khoản ngân hàng đủ mới xuất chuyển khoản.
 - Build Front-End thành công.
-- Back-End kiểm thử 60/60 đạt.
+- Back-End kiểm thử 113/113 đạt.
+- Front-End kiểm thử 36/36 đạt và build thành công.
 
 ---
 
@@ -1335,8 +1441,10 @@ Kiểm thử UI bao gồm:
 - Front-End không có offline mode.
 - Dữ liệu giao diện phải lấy từ backend.
 - Hệ thống chưa có API quản lý phòng ban độc lập; phòng ban lưu trực tiếp trong `users.department`.
-- Hợp đồng đang không lưu kiểu hợp đồng, ngày bắt đầu/kết thúc hợp đồng chi tiết.
-- Phụ cấp chưa có danh mục miễn thuế/chi tiết từng khoản.
+- Mức miễn thuế cho từng khoản phụ cấp chưa được kế toán xác nhận (mặc định 0).
+- Trợ cấp ốm đau chưa kiểm soát giới hạn 30 ngày/năm xuyên kỳ.
+- Chưa xuất phiếu lương dạng PDF và chưa gửi phiếu qua email (phiếu hiện là HTML tải về).
+- Chưa có giao diện cho thưởng/tạm ứng/khấu trừ, chấm dứt hợp đồng và phụ lục; các chức năng này hiện dùng qua API.
 - Chưa hỗ trợ tính mức trần BHXH theo mức lương cơ sở.
 - Chưa hỗ trợ quyết toán thuế năm.
 - Chưa hỗ trợ cá nhân không cư trú.

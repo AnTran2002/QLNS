@@ -10,6 +10,8 @@ require_once __DIR__ . '/../services/PayslipRenderer.php';
 require_once __DIR__ . '/../services/PayrollPeriodPolicy.php';
 require_once __DIR__ . '/../models/AttendanceRecordModel.php';
 require_once __DIR__ . '/../services/PayrollChangePolicy.php';
+require_once __DIR__ . '/../services/PayrollExtraPolicy.php';
+require_once __DIR__ . '/../models/PayrollExtraModel.php';
 
 class PayrollController
 {
@@ -776,6 +778,228 @@ class PayrollController
             error_log($e->getMessage());
             return $this->respond(500, null, 'Không thể xử lý bảng lương do lỗi cơ sở dữ liệu');
         }
+    }
+
+    /**
+     * GET  ?action=payroll/extras&period_id=…  — danh sách thưởng/tạm ứng/khấu trừ của kỳ.
+     * POST ?action=payroll/extras  {period_id, user_id, kind, amount, reason} — chỉ khi kỳ DRAFT.
+     */
+    public function extras()
+    {
+        if (!require_method('GET', 'POST') || !require_permission('ACCOUNTANT')) {
+            return;
+        }
+        $payrollModel = new PayrollModel();
+        $extras = new PayrollExtraModel();
+
+        if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+            $periodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($periodId === false) {
+                return json_response(400, null, 'Thiếu hoặc sai tham số period_id');
+            }
+            return json_response(200, $extras->listByPeriod((int) $periodId), 'Lấy danh sách khoản thưởng/tạm ứng thành công');
+        }
+
+        $input = read_json_body();
+        if ($input === null) {
+            return json_response(400, null, 'Dữ liệu JSON không hợp lệ');
+        }
+        $periodId = filter_var($input['period_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $userId = filter_var($input['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($periodId === false || $userId === false) {
+            return json_response(400, null, 'period_id và user_id phải là số nguyên dương');
+        }
+        [$error, $values] = PayrollExtraPolicy::validate($input);
+        if ($error !== null) {
+            return json_response(422, null, $error);
+        }
+
+        $period = $payrollModel->getPeriodById((int) $periodId);
+        if (!$period) {
+            return json_response(404, null, 'Không tìm thấy kỳ lương');
+        }
+        if ($period['status'] !== 'DRAFT') {
+            return json_response(409, null, 'Chỉ thêm khoản thưởng/tạm ứng cho kỳ đang ở trạng thái DRAFT');
+        }
+        if (!(new UserModel())->findById((int) $userId)) {
+            return json_response(404, null, 'Không tìm thấy nhân viên');
+        }
+
+        $id = $extras->create((int) $periodId, (int) $userId, $values['kind'], $values['amount'], $values['reason'], (int) $_SESSION['user_id']);
+        json_response(201, ['id' => $id], PayrollExtraPolicy::KINDS[$values['kind']][0] . ' đã được ghi nhận. Hãy chạy lại bảng lương để cập nhật thực nhận.');
+    }
+
+    /** POST ?action=payroll/extras/delete {id} — xoá khoản thưởng/tạm ứng khi kỳ còn DRAFT. */
+    public function deleteExtra()
+    {
+        if (!require_method('POST') || !require_permission('ACCOUNTANT')) {
+            return;
+        }
+        $input = read_json_body() ?? [];
+        $id = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) {
+            return json_response(400, null, 'id phải là số nguyên dương');
+        }
+        $extras = new PayrollExtraModel();
+        $row = $extras->findWithPeriodStatus((int) $id);
+        if (!$row) {
+            return json_response(404, null, 'Không tìm thấy khoản này');
+        }
+        if ($row['period_status'] !== 'DRAFT') {
+            return json_response(409, null, 'Kỳ lương đã khóa sổ, không thể xoá khoản này');
+        }
+        $extras->delete((int) $id);
+        json_response(200, null, 'Đã xoá khoản thưởng/tạm ứng. Hãy chạy lại bảng lương để cập nhật.');
+    }
+
+    /**
+     * POST ?action=payroll/prior-adjustments {source_period_id, target_period_id, user_id, gross_amount, reason}
+     * Sửa sai cho kỳ ĐÃ KHÓA/CHI TRẢ: kỳ gốc không bị sửa; khoản chênh lệch được cộng vào kỳ đích (đang DRAFT) sau kỳ gốc.
+     */
+    public function priorAdjustment()
+    {
+        if (!require_method('POST') || !require_permission('ACCOUNTANT')) {
+            return;
+        }
+        $input = read_json_body() ?? [];
+        $ids = [];
+        foreach (['source_period_id', 'target_period_id', 'user_id'] as $key) {
+            $ids[$key] = filter_var($input[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($ids[$key] === false) {
+                return json_response(400, null, "{$key} phải là số nguyên dương");
+            }
+        }
+        [$error, $values] = PayrollExtraPolicy::validatePriorCorrection($input);
+        if ($error !== null) {
+            return json_response(422, null, $error);
+        }
+
+        $payrollModel = new PayrollModel();
+        $source = $payrollModel->getPeriodById((int) $ids['source_period_id']);
+        $target = $payrollModel->getPeriodById((int) $ids['target_period_id']);
+        if (!$source || !$target) {
+            return json_response(404, null, 'Không tìm thấy kỳ lương');
+        }
+        if (!in_array($source['status'], ['LOCKED', 'PAID'], true)) {
+            return json_response(409, null, 'Kỳ gốc phải đã khóa sổ hoặc đã chi trả');
+        }
+        if ($target['status'] !== 'DRAFT') {
+            return json_response(409, null, 'Kỳ đích phải đang ở trạng thái DRAFT');
+        }
+        if ($target['month_year'] <= $source['month_year']) {
+            return json_response(422, null, 'Kỳ đích phải sau kỳ gốc');
+        }
+        if (!(new UserModel())->findById((int) $ids['user_id'])) {
+            return json_response(404, null, 'Không tìm thấy nhân viên');
+        }
+
+        $id = (new PayrollExtraModel())->createPriorAdjustment(
+            (int) $ids['source_period_id'],
+            (int) $ids['target_period_id'],
+            (int) $ids['user_id'],
+            $values['gross_amount'],
+            $values['reason'],
+            (int) $_SESSION['user_id']
+        );
+        json_response(201, ['id' => $id], 'Đã ghi nhận khoản sửa sai vào kỳ đích. Hãy chạy lại bảng lương để cập nhật.');
+    }
+
+    /**
+     * GET  ?action=payroll/overtime-check&period_id=…  — đối chiếu OT đã lưu với giờ ra thực tế (chỉ đọc).
+     * POST ?action=payroll/overtime-check {period_id, reason} — áp dụng giờ OT theo giờ ra cho kỳ đang nháp.
+     * Không bỏ phút nào; chỉ làm tròn lên đến 0,01 giờ. Từ chối nếu làm vượt 40 giờ OT/tháng.
+     */
+    public function overtimeCheck()
+    {
+        if (!require_method('GET', 'POST') || !require_permission('ACCOUNTANT')) {
+            return;
+        }
+        $payrollModel = new PayrollModel();
+        $model = new OvertimeCorrectionModel();
+
+        if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+            $periodId = filter_var($_GET['period_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($periodId === false) {
+                return json_response(400, null, 'Thiếu hoặc sai tham số period_id');
+            }
+            $period = $payrollModel->getPeriodById((int) $periodId);
+            if (!$period) {
+                return json_response(404, null, 'Không tìm thấy kỳ lương');
+            }
+            $classified = $model->classify($period['month_year']);
+            $overrides = [];
+            foreach ($classified['mismatches'] as $m) {
+                $overrides[(int) $m['id']] = $m['expected_ot_hours'];
+            }
+            $totals = $model->monthlyOtTotals($period['month_year'], $overrides);
+            json_response(200, [
+                'period' => $period,
+                'mismatches' => $classified['mismatches'],
+                'skipped_count' => count($classified['skipped']),
+                'skipped' => $classified['skipped'],
+                'over_monthly_limit' => $this->overLimit($totals),
+                'monthly_limit' => PayrollConfig::MAX_OT_HOURS_PER_MONTH,
+            ], 'Đối chiếu giờ OT với giờ ra thành công');
+            return;
+        }
+
+        $input = read_json_body() ?? [];
+        $periodId = filter_var($input['period_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($periodId === false) {
+            return json_response(400, null, 'period_id phải là số nguyên dương');
+        }
+        [$reasonError, $reason] = PayrollChangePolicy::validateReason($input['reason'] ?? null);
+        if ($reasonError !== null) {
+            return json_response(422, null, $reasonError);
+        }
+        $period = $payrollModel->getPeriodById((int) $periodId);
+        if (!$period) {
+            return json_response(404, null, 'Không tìm thấy kỳ lương');
+        }
+        if ($period['status'] !== 'DRAFT') {
+            return json_response(409, null, 'Chỉ điều chỉnh giờ OT cho kỳ đang ở trạng thái DRAFT');
+        }
+
+        $classified = $model->classify($period['month_year']);
+        $corrections = [];
+        $overrides = [];
+        foreach ($classified['mismatches'] as $m) {
+            $corrections[] = ['row' => $m, 'new' => $m['expected_ot_hours']];
+            $overrides[(int) $m['id']] = $m['expected_ot_hours'];
+        }
+        $over = $this->overLimit($model->monthlyOtTotals($period['month_year'], $overrides));
+        if ($over !== []) {
+            return json_response(422, ['over_monthly_limit' => $over], 'Có nhân viên vượt 40 giờ OT trong tháng sau khi điều chỉnh — cần Nhân sự xử lý trước, hệ thống không tự ghi');
+        }
+        if ($corrections === []) {
+            return json_response(200, ['updated_count' => 0], 'Giờ OT đã khớp với giờ ra, không có gì để điều chỉnh');
+        }
+
+        try {
+            $model->beginTransaction();
+            $count = $model->apply($corrections, (int) $periodId, $reason, (int) $_SESSION['user_id']);
+            $model->commit();
+        } catch (RuntimeException $e) {
+            $model->rollBack();
+            return json_response(409, null, $e->getMessage());
+        } catch (PDOException $e) {
+            $model->rollBack();
+            error_log($e->getMessage());
+            return json_response(500, null, 'Không thể điều chỉnh giờ OT do lỗi cơ sở dữ liệu');
+        }
+        json_response(200, ['updated_count' => $count], "Đã điều chỉnh {$count} dòng giờ OT theo giờ ra. Hãy chạy lại bảng lương để cập nhật thực nhận.");
+    }
+
+    /** @return array<int, array{user_id:int, total:float, limit:int}> nhân viên vượt giới hạn tháng */
+    private function overLimit(array $totals): array
+    {
+        $over = [];
+        foreach ($totals as $userId => $total) {
+            if ($total > PayrollConfig::MAX_OT_HOURS_PER_MONTH + 0.0001) {
+                $over[] = ['user_id' => (int) $userId, 'total' => round($total, 2), 'limit' => PayrollConfig::MAX_OT_HOURS_PER_MONTH];
+            }
+        }
+        return $over;
     }
 
     private function respond($statusCode, $data, $message)

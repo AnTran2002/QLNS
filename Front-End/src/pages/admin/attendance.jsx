@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 import {
   CalendarCheck2,
   CalendarPlus,
@@ -11,7 +10,6 @@ import {
   FileSpreadsheet,
   History,
   Lock,
-  Pencil,
   Sigma,
   Wallet,
 } from "lucide-react";
@@ -20,10 +18,7 @@ import { ErrorState, LoadingState, PeriodStatusBadge, PersonAvatar, SearchField,
 import { Reveal } from "@/components/app/motion";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/animate-ui/components/radix/dialog";
 import { api } from "@/lib/api";
@@ -31,8 +26,6 @@ import { formatMoney, formatMoneyShort, formatNumber, formatPeriod } from "@/lib
 import { cn } from "@/lib/utils";
 import { CreatePeriodDialog, daysInMonthOf, ImportDialog } from "./attendance-dialogs";
 
-const toInput = (v) => (v === null || v === undefined ? "" : String(v));
-const parseNum = (s) => Number(String(s).trim().replace(",", "."));
 
 /*
  * Chấm công & OT (Admin / Kế toán C&B)
@@ -177,16 +170,11 @@ function PayrollHistoryDialog({ period, row, onClose }) {
 }
 
 function AttendanceGrid({ period, rows }) {
-  const queryClient = useQueryClient();
   const editable = period.status === "DRAFT";
-  const maxOt = daysInMonthOf(period.month_year) * 24;
   const [query, setQuery] = useState("");
   const [department, setDepartment] = useState("all");
   const [filter, setFilter] = useState("all");
   const [historyRow, setHistoryRow] = useState(null);
-  const [serverErrors, setServerErrors] = useState({});
-  const [adjustment, setAdjustment] = useState(null);
-  const [adjustmentError, setAdjustmentError] = useState("");
 
   const departments = useMemo(() => [...new Set(rows.map((r) => r.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi")), [rows]);
   const counts = useMemo(
@@ -208,59 +196,6 @@ function AttendanceGrid({ period, rows }) {
       return [r.full_name, r.employee_code, r.department].some((v) => String(v ?? "").toLowerCase().includes(q));
     });
   }, [rows, query, department, filter]);
-
-  const mutation = useMutation({
-    mutationFn: (entries) => api.saveAttendance(period.id, entries),
-    onSuccess: (data, entries) => {
-      queryClient.setQueryData(["payroll", "attendance", period.id], (old) => ({
-        period: data?.period ?? old?.period ?? period,
-        items: data?.items ?? old?.items ?? [],
-      }));
-      queryClient.invalidateQueries({ queryKey: ["payroll", "periods"] });
-      queryClient.invalidateQueries({ queryKey: ["employee", "attendance"] });
-      setServerErrors((errors) => {
-        const next = { ...errors };
-        entries.forEach(({ user_id }) => delete next[user_id]);
-        return next;
-      });
-      setAdjustment(null);
-      setAdjustmentError("");
-      toast.success(`Đã lưu và tính lương cho ${data?.updated_count ?? entries.length} nhân viên`);
-    },
-    onError: (err, entries) => {
-      const d = err.details ?? {};
-      const ids = new Set(d.user_ids ?? []);
-      if (Number.isInteger(d.entry_index) && entries[d.entry_index]) ids.add(entries[d.entry_index].user_id);
-      if (ids.size === 0) entries.forEach(({ user_id }) => ids.add(user_id));
-      setServerErrors(Object.fromEntries([...ids].map((id) => [id, err.message])));
-      toast.error(err.message);
-    },
-  });
-
-  const openAdjustment = (row) => {
-    setAdjustment({ row, ot_hours: toInput(row.ot_hours ?? 0), reason: "" });
-    setAdjustmentError("");
-  };
-
-  const confirmAdjustment = (event) => {
-    event.preventDefault();
-    if (!adjustment) return;
-    const ot = adjustment.ot_hours.trim() === "" ? 0 : parseNum(adjustment.ot_hours);
-    const reason = adjustment.reason.trim();
-    if (!Number.isFinite(ot) || ot < 0) {
-      setAdjustmentError("Giờ OT phải là số không âm.");
-      return;
-    }
-    if (ot > maxOt) {
-      setAdjustmentError(`Giờ OT tối đa ${maxOt}.`);
-      return;
-    }
-    if (reason.length < 10 || reason.length > 500) {
-      setAdjustmentError("Lý do cần cụ thể, từ 10 đến 500 ký tự.");
-      return;
-    }
-    mutation.mutate([{ user_id: adjustment.row.user_id, ot_hours: ot, reason }]);
-  };
 
   return (
     <Card className="gap-0 py-0">
@@ -324,9 +259,8 @@ function AttendanceGrid({ period, rows }) {
               </TableRow>
             )}
             {visible.map((r) => {
-              const error = serverErrors[r.user_id];
               return (
-                <TableRow key={r.user_id} className={cn(error && "bg-destructive/3")}>
+                <TableRow key={r.user_id}>
                   <TableCell className="pl-4 sm:pl-5">
                     <div className="flex min-w-45 items-center gap-2.5">
                       <PersonAvatar name={r.full_name} seed={r.employee_code} src={r.avatar} size="xs" />
@@ -374,14 +308,7 @@ function AttendanceGrid({ period, rows }) {
                   </TableCell>
                   <TableCell className="pr-4 sm:pr-5">
                     {editable && r.base_salary !== null && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openAdjustment(r)}
-                        aria-label={`Điều chỉnh OT của ${r.full_name}`}
-                      >
-                        <Pencil /> Điều chỉnh
-                      </Button>
+                      <span className="text-[12px] text-muted-foreground">Theo phiếu duyệt</span>
                     )}
                   </TableCell>
                 </TableRow>
@@ -390,73 +317,6 @@ function AttendanceGrid({ period, rows }) {
           </TableBody>
         </Table>
       </CardContent>
-
-      <Dialog
-        open={Boolean(adjustment)}
-        onOpenChange={(open) => {
-          if (!open && !mutation.isPending) {
-            setAdjustment(null);
-            setAdjustmentError("");
-          }
-        }}
-      >
-        <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Điều chỉnh OT và lương</DialogTitle>
-            <DialogDescription>
-              {adjustment && `${adjustment.row.full_name} · ${adjustment.row.employee_code} · ${formatPeriod(period.month_year)}`}
-            </DialogDescription>
-          </DialogHeader>
-          {adjustment && (
-            <form onSubmit={confirmAdjustment} className="grid gap-5">
-              <section className="grid grid-cols-2 gap-3 rounded-xl border border-border/70 bg-muted/30 p-4 text-[13px]">
-                <div><p className="text-[12px] text-muted-foreground">Ngày công</p><p className="font-medium tabular-nums">{formatNumber(adjustment.row.actual_days)}</p></div>
-                <div><p className="text-[12px] text-muted-foreground">Lương cơ bản</p><p className="font-medium tabular-nums">{formatMoney(adjustment.row.base_salary)}</p></div>
-                <div><p className="text-[12px] text-muted-foreground">OT hiện tại</p><p className="font-medium tabular-nums">{formatNumber(adjustment.row.ot_hours ?? 0)} giờ</p></div>
-                <div><p className="text-[12px] text-muted-foreground">Nguồn dữ liệu</p><p className="font-medium">Chấm công theo ngày</p></div>
-              </section>
-              <div className="space-y-2">
-                <Label htmlFor="adjustment-ot">Giờ OT điều chỉnh</Label>
-                <Input
-                  id="adjustment-ot"
-                  inputMode="decimal"
-                  value={adjustment.ot_hours}
-                  onChange={(e) => {
-                    setAdjustment({ ...adjustment, ot_hours: e.target.value.replace(/[^\d.,]/g, "") });
-                    setAdjustmentError("");
-                  }}
-                  aria-invalid={adjustmentError.startsWith("Giờ OT") || undefined}
-                  className="text-right tabular-nums"
-                  autoFocus
-                />
-                <p className="text-[11px] text-muted-foreground">Tối đa {maxOt} giờ trong kỳ lương này.</p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="adjustment-reason">Lý do thay đổi</Label>
-                <Textarea
-                  id="adjustment-reason"
-                  value={adjustment.reason}
-                  onChange={(e) => {
-                    setAdjustment({ ...adjustment, reason: e.target.value });
-                    setAdjustmentError("");
-                  }}
-                  maxLength={500}
-                  rows={4}
-                  placeholder="Ghi rõ lý do thay đổi (10–500 ký tự)"
-                  aria-invalid={adjustmentError.startsWith("Lý do") || undefined}
-                />
-              </div>
-              {adjustmentError && <p role="alert" className="text-[13px] text-destructive">{adjustmentError}</p>}
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setAdjustment(null)} disabled={mutation.isPending}>Huỷ</Button>
-                <Button type="submit" disabled={mutation.isPending}>
-                  {mutation.isPending ? "Đang lưu…" : "Xác nhận thay đổi"}
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
 
       {historyRow && (
         <PayrollHistoryDialog period={period} row={historyRow} onClose={() => setHistoryRow(null)} />

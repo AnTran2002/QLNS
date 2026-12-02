@@ -183,8 +183,8 @@ function DocumentDialog({ id, onClose }) {
                   <KeyRound className="size-4" /> Đã tạo tài khoản nhân viên
                 </p>
                 <p className="mt-1 text-foreground/90">
-                  Mã NV <strong className="font-mono">{account.employee_code}</strong> · {account.email} · mật khẩu mặc định{" "}
-                  <strong className="font-mono">{account.default_password}</strong>. Nhân viên đổi mật khẩu sau lần đăng nhập đầu.
+                  Mã NV <strong className="font-mono">{account.employee_code}</strong> · {account.email} · mật khẩu tạm{" "}
+                  <strong className="font-mono">{account.temporary_password}</strong> (chỉ hiển thị một lần). Nhân viên bắt buộc đổi mật khẩu ngay ở lần đăng nhập đầu.
                 </p>
               </div>
             )}

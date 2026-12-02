@@ -58,6 +58,24 @@ if (!$action) {
     }
 }
 
+// Chốt chặn mật khẩu tạm: tài khoản được cấp mật khẩu tạm chỉ dùng được các API xác thực cho đến khi đổi mật khẩu.
+// Phiên của nhân viên đã thôi việc: không dùng được bất kỳ API nào, kể cả me (chỉ còn đăng xuất).
+if (isset($_SESSION['user_id']) && !in_array($action, ['/', 'meta', 'login', 'logout'], true)) {
+    $terminated = (new UserModel())->findById((int) $_SESSION['user_id']);
+    if ($terminated && ($terminated['status'] ?? '') === 'Đã thôi việc') {
+        json_response(403, ['code' => 'TERMINATED'], 'Tài khoản đã thôi việc');
+        return;
+    }
+}
+
+if (isset($_SESSION['user_id']) && !in_array($action, ['/', 'meta', 'login', 'me', 'logout', 'auth/change-password'], true)) {
+    $gate = (new UserModel())->findById((int) $_SESSION['user_id']);
+    if ($gate && !empty($gate['must_change_password'])) {
+        json_response(403, ['code' => 'PASSWORD_CHANGE_REQUIRED'], 'Bạn cần đổi mật khẩu tạm trước khi tiếp tục');
+        return;
+    }
+}
+
 match ($action) {
     // Kiểm tra backend + database
     '/'                  => (new HomeController)->index(),
@@ -69,12 +87,17 @@ match ($action) {
     'login'              => (new AuthController)->login(),
     'me'                 => (new AuthController)->me(),
     'logout'             => (new AuthController)->logout(),
+    'auth/change-password' => (new AuthController)->changePassword(),
 
     // Hợp đồng (UC-01: Lấy danh sách, xem chi tiết, điều chỉnh lương)
     'contracts'          => (new ContractController)->index(),
     'contracts/show'     => (new ContractController)->show($_GET['id'] ?? null),
     'contracts/update'   => (new ContractController)->update($_GET['id'] ?? null),
     'contracts/adjustments' => (new ContractController)->adjustments(),
+    'contracts/expiring'    => (new ContractController)->expiring(),
+    'contracts/terminate'   => (new ContractController)->terminate(),
+    'contracts/renew'       => (new ContractController)->renew(),
+    'contracts/addenda'     => (new ContractController)->addenda(),
 
     // Hồ sơ hợp đồng: mẫu .docx, tải lên + đọc + kiểm tra pháp lý, duyệt → tạo tài khoản
     'contracts/template'            => (new ContractDocumentController)->template(),
@@ -126,6 +149,16 @@ match ($action) {
     'payroll/bank-account' => (new PayrollController)->saveBankAccount(),
     'payroll/export' => (new PayrollController)->exportExcel(),
     'payroll/export-bank-transfers' => (new PayrollController)->exportBankTransfers(),
+    'payroll/extras'            => (new PayrollController)->extras(),
+    'payroll/extras/delete'     => (new PayrollController)->deleteExtra(),
+    'payroll/prior-adjustments' => (new PayrollController)->priorAdjustment(),
+    'payroll/overtime-check'    => (new PayrollController)->overtimeCheck(),
+    'employee/overtime-requests'        => (new OvertimeRequestController)->employee(),
+    'employee/overtime-requests/cancel' => (new OvertimeRequestController)->cancel(),
+    'overtime/requests'                 => (new OvertimeRequestController)->index(),
+    'overtime/review'                   => (new OvertimeRequestController)->review(),
+    'overtime/totals'                   => (new OvertimeRequestController)->totals(),
+    'overtime/late'                     => (new OvertimeRequestController)->late(),
     'payroll/payslip' => (new PayrollController)->payslip(),
     'payroll/payslip/download' => (new PayrollController)->downloadPayslip(),
 

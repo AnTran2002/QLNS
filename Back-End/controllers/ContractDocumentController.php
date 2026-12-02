@@ -4,14 +4,15 @@ require_once __DIR__ . '/../services/ContractSchema.php';
 require_once __DIR__ . '/../services/ContractTemplate.php';
 require_once __DIR__ . '/../services/ContractIntake.php';
 require_once __DIR__ . '/../services/ContractValidator.php';
+require_once __DIR__ . '/../services/PasswordPolicy.php';
 
 /**
  * Hồ sơ hợp đồng (HR).
  * Tài khoản nhân viên CHỈ được tạo khi duyệt một hồ sơ hợp đồng hợp lệ, đủ thông tin và có bản scan đối chiếu.
+ * Mỗi tài khoản mới nhận mật khẩu tạm ngẫu nhiên (chỉ hiển thị một lần) và phải đổi ở lần đăng nhập đầu.
  */
 class ContractDocumentController
 {
-    private const DEFAULT_PASSWORD = '123456';
 
     /** GET contracts/template — mẫu hợp đồng trống. */
     public function template()
@@ -137,6 +138,7 @@ class ContractDocumentController
         $note = mb_substr(trim((string) ($in['note'] ?? '')), 0, 500) ?: null;
         $docs = new ContractDocumentModel();
         $users = new UserModel();
+        $temporaryPassword = PasswordPolicy::generateTemporary();
 
         try {
             $docs->beginTransaction();
@@ -165,7 +167,7 @@ class ContractDocumentController
 
             $d = $result['data'];
             $d['employee_code'] = $d['employee_code'] ?: $users->nextEmployeeCode();
-            $d['password'] = self::DEFAULT_PASSWORD;
+            $d['password'] = $temporaryPassword;
             (new BranchModel())->ensureDepartment($d['department']);
             $userId = $users->createFromContract($d);
             (new ContractModel())->createFromDocument($userId, $d, $id);
@@ -178,7 +180,7 @@ class ContractDocumentController
 
         json_response(201, [
             'document' => $this->format($docs->find($id), true),
-            'account' => ['id' => $userId, 'employee_code' => $d['employee_code'], 'email' => $d['email'], 'default_password' => self::DEFAULT_PASSWORD],
+            'account' => ['id' => $userId, 'employee_code' => $d['employee_code'], 'email' => $d['email'], 'temporary_password' => $temporaryPassword, 'must_change_password' => true],
         ], 'Đã duyệt hợp đồng và tạo tài khoản ' . $d['employee_code']);
     }
 

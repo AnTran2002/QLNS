@@ -158,6 +158,12 @@ export const api = {
     };
   },
   logout: () => callApi("logout", { method: "POST" }),
+  /** Đổi mật khẩu của chính mình; bắt buộc với tài khoản đang dùng mật khẩu tạm. */
+  changePassword: (currentPassword, newPassword) =>
+    callApi("auth/change-password", {
+      method: "POST",
+      data: { current_password: currentPassword, new_password: newPassword },
+    }),
 
   // ---- Nhân viên (EMPLOYEE) ----
   employeeDashboard: () => callApi("employee/dashboard"),
@@ -195,6 +201,15 @@ export const api = {
 
   // ---- Hợp đồng (ContractController) ----
   contracts: () => callApi("contracts").then(toNumberList),
+  /** Hợp đồng xác định thời hạn đã/sắp hết hạn (migration 019). */
+  contractsExpiring: (days = 30) => callApi("contracts/expiring", { params: { days } }).then(toNumberList),
+  /** Chấm dứt hợp đồng: ngày chấm dứt và lý do 10–500 ký tự. */
+  terminateContract: (data) => callApi("contracts/terminate", { method: "POST", data }),
+  /** Gia hạn hợp đồng xác định thời hạn; lần thứ ba trở đi thành không xác định thời hạn (Điều 20 BLLĐ 2019). */
+  renewContract: (data) => callApi("contracts/renew", { method: "POST", data }),
+  /** Phụ lục hợp đồng (thay đổi ngoài lương). */
+  contractAddenda: (contractId) => callApi("contracts/addenda", { params: { contract_id: contractId } }).then(toNumberList),
+  addContractAddendum: (data) => callApi("contracts/addenda", { method: "POST", data }),
   salaryAdjustments: (contractId) =>
     callApi("contracts/adjustments", { params: { contract_id: contractId } }).then(toNumberList),
   createSalaryAdjustment: (contractId, adjustment) =>
@@ -260,6 +275,29 @@ export const api = {
   lockPayroll: (periodId) => callApi("payroll/lock", { method: "POST", data: { period_id: periodId } }),
   /** Kế toán xác nhận đã chuyển khoản xong (LOCKED → PAID). */
   markPayrollPaid: (periodId) => callApi("payroll/pay", { method: "POST", data: { period_id: periodId } }),
+  /** Thưởng/tạm ứng/khấu trừ của kỳ (migration 018). */
+  payrollExtras: (periodId) => callApi("payroll/extras", { params: { period_id: periodId } }).then(toNumberList),
+  addPayrollExtra: (data) => callApi("payroll/extras", { method: "POST", data }),
+  deletePayrollExtra: (id) => callApi("payroll/extras/delete", { method: "POST", data: { id } }),
+  /** Sửa sai kỳ đã khóa/chi trả bằng khoản điều chỉnh cộng vào kỳ đích (migration 016). */
+  addPriorAdjustment: (data) => callApi("payroll/prior-adjustments", { method: "POST", data }),
+  /** Đối chiếu giờ OT đã lưu với giờ ra thực tế (chỉ đọc). */
+  overtimeCheck: (periodId) => callApi("payroll/overtime-check", { params: { period_id: periodId } }),
+  /** Phiếu làm thêm của chính nhân viên (migration 021). */
+  myOvertimeRequests: () => callApi("employee/overtime-requests"),
+  createOvertimeRequest: (data) => callApi("employee/overtime-requests", { method: "POST", data }),
+  cancelOvertimeRequest: (id) => callApi("employee/overtime-requests/cancel", { method: "POST", data: { id } }),
+  /** HR: danh sách phiếu, lọc theo trạng thái và tháng. */
+  overtimeRequests: ({ status, month } = {}) =>
+    callApi("overtime/requests", { params: { ...(status ? { status } : {}), ...(month ? { month } : {}) } }),
+  reviewOvertimeRequest: ({ id, decision, note }) =>
+    callApi("overtime/review", { method: "POST", data: { id, decision, note } }),
+  /** Tổng giờ OT đã duyệt của từng nhân viên trong tháng. */
+  overtimeTotals: (month) => callApi("overtime/totals", { params: { month } }),
+  /** HR: phiếu ngoại lệ cho phiếu đã quá hạn; người khác với người tạo phải duyệt. */
+  createLateOvertimeRequest: (data) => callApi("overtime/late", { method: "POST", data }),
+  /** Áp dụng giờ OT theo giờ ra cho kỳ đang nháp; lý do 10–500 ký tự. */
+  applyOvertimeCorrection: ({ period_id, reason }) => callApi("payroll/overtime-check", { method: "POST", data: { period_id, reason } }),
 
   // ---- Danh mục dùng chung từ CSDL (MetaController) ----
   /** Chi nhánh, phòng ban, ENUM trạng thái, ngày lễ, tham số luật tính lương, cấu trúc hợp đồng… */

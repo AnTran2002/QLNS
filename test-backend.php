@@ -13,6 +13,12 @@ require $services . 'PayrollPeriodPolicy.php';
 require $services . 'PayrollChangePolicy.php';
 require $services . 'ContractSalaryAdjustmentPolicy.php';
 require $services . 'ContractSchema.php';
+require $services . 'PasswordPolicy.php';
+require $services . 'ContractAddendumPolicy.php';
+require $services . 'PayrollExtraPolicy.php';
+require $services . 'OvertimePolicy.php';
+require $services . 'SickLeavePolicy.php';
+require $services . 'ContractRenewalPolicy.php';
 require $services . 'PublicHolidays.php';
 require __DIR__ . '/Back-End/controllers/EmployeeController.php';
 
@@ -170,6 +176,142 @@ check('thuế tính trên lương giờ thường và OT chịu thuế', $r['per
 
 $r = PayrollEngine::calculateNetSalary(10_000_000, 0, 0, 0);
 check('công chuẩn 0 → không chia cho 0', $r['pro_rated_salary'], 0.0);
+
+echo "\nTrợ cấp ốm đau BHXH (75%, không chịu thuế)\n";
+$base = ['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 20, 'tax_year' => 2026];
+$noSick = PayrollEngine::calculateDetailed($base);
+$withSick = PayrollEngine::calculateDetailed($base + ['sick_leave_days' => 2]);
+check('2 ngày ốm: trợ cấp = 15tr ÷ 22 × 2 × 75%', near($withSick['sick_benefit'], 1_022_727.27), true);
+check('trợ cấp ốm không làm thay đổi Gross', $withSick['gross_salary'], $noSick['gross_salary']);
+check('trợ cấp ốm không làm thay đổi thuế TNCN', $withSick['personal_tax'], $noSick['personal_tax']);
+check('trợ cấp ốm cộng vào thực nhận', near($withSick['net_salary'] - $noSick['net_salary'], 1_022_727.27), true);
+check('có dòng trợ cấp ốm trong bảng thu nhập', count(array_filter($withSick['breakdown']['earnings'], fn ($l) => $l['key'] === 'sick_benefit')), 1);
+
+echo "\nThưởng, tạm ứng, khấu trừ khác\n";
+$taxable = ['base_salary' => 30_000_000, 'allowance' => 0, 'insurance_salary' => 30_000_000, 'standard_days' => 22, 'actual_days' => 22, 'tax_year' => 2026];
+$noBonus = PayrollEngine::calculateDetailed($taxable);
+$bonus = PayrollEngine::calculateDetailed($taxable + ['bonus' => 2_000_000]);
+check('thưởng cộng vào Gross', near($bonus['gross_salary'] - $noBonus['gross_salary'], 2_000_000), true);
+check('thưởng chịu thuế TNCN (thuế tăng)', $bonus['personal_tax'] > $noBonus['personal_tax'], true);
+$advance = PayrollEngine::calculateDetailed($base + ['advance' => 3_000_000]);
+check('tạm ứng trừ đúng vào thực nhận', near($noSick['net_salary'] - $advance['net_salary'], 3_000_000), true);
+check('tạm ứng không làm thay đổi Gross hay thuế', $advance['gross_salary'] === $noSick['gross_salary'] && $advance['personal_tax'] === $noSick['personal_tax'], true);
+$deduction = PayrollEngine::calculateDetailed($base + ['deduction' => 500_000]);
+check('khấu trừ khác trừ đúng vào thực nhận', near($noSick['net_salary'] - $deduction['net_salary'], 500_000), true);
+
+echo "\nMiễn thuế phụ cấp theo khoản\n";
+$withAllowance = ['base_salary' => 20_000_000, 'allowance' => 3_000_000, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 22, 'tax_year' => 2026];
+$taxNoExempt = PayrollEngine::calculateDetailed($withAllowance)['personal_tax'];
+$exempt = PayrollEngine::calculateDetailed($withAllowance + ['allowance_exempt' => 2_000_000]);
+check('khoản miễn thuế làm giảm thuế TNCN', $exempt['personal_tax'] < $taxNoExempt, true);
+check('khoản miễn thuế không vượt phụ cấp thực nhận', PayrollEngine::calculateDetailed($withAllowance + ['allowance_exempt' => 9_000_000])['allowance_exempt'], 3_000_000.0);
+check('mặc định không miễn thuế khoản nào (giữ hành vi cũ)', PayrollEngine::calculateDetailed($withAllowance)['allowance_exempt'], 0.0);
+
+echo "\nPasswordPolicy\n";
+check('mật khẩu quá ngắn bị từ chối', PasswordPolicy::validateNew('abc12', 'old') !== null, true);
+check('mật khẩu thiếu chữ số bị từ chối', PasswordPolicy::validateNew('abcdefgh', 'old') !== null, true);
+check('mật khẩu thiếu chữ cái bị từ chối', PasswordPolicy::validateNew('12345678', 'old') !== null, true);
+check('không được dùng 123456 làm mật khẩu mới', PasswordPolicy::validateNew('123456', 'old') !== null, true);
+check('mật khẩu mới phải khác mật khẩu cũ', PasswordPolicy::validateNew('abcd1234', 'abcd1234') !== null, true);
+check('mật khẩu mới hợp lệ được chấp nhận', PasswordPolicy::validateNew('Matkhau2026', 'old-pass'), null);
+$tmp = PasswordPolicy::generateTemporary();
+check('mật khẩu tạm dài 12 ký tự', strlen($tmp), 12);
+check('mật khẩu tạm có cả chữ và số', (bool) preg_match('/[A-Za-z]/', $tmp) && (bool) preg_match('/[0-9]/', $tmp), true);
+check('hai mật khẩu tạm khác nhau (ngẫu nhiên)', PasswordPolicy::generateTemporary() !== PasswordPolicy::generateTemporary(), true);
+
+echo "\nContractAddendumPolicy\n";
+$today = '2026-12-02';
+check('đổi chức danh hợp lệ', ContractAddendumPolicy::validate(['field' => 'job_title', 'value' => 'Kỹ sư phần mềm', 'effective_date' => $today, 'reason' => 'Thăng chức theo đánh giá năm'], $today)[0], null);
+check('số giờ làm 9/ngày bị từ chối', ContractAddendumPolicy::validate(['field' => 'working_hours_per_day', 'value' => 9, 'effective_date' => $today, 'reason' => 'Thay đổi ca làm việc'], $today)[0] !== null, true);
+check('nghỉ phép dưới 12 ngày bị từ chối', ContractAddendumPolicy::validate(['field' => 'annual_leave_days', 'value' => 10, 'effective_date' => $today, 'reason' => 'Điều chỉnh chính sách'], $today)[0] !== null, true);
+check('ngày hiệu lực khác hôm nay bị từ chối', ContractAddendumPolicy::validate(['field' => 'job_title', 'value' => 'Trưởng nhóm', 'effective_date' => '2027-01-01', 'reason' => 'Thăng chức theo đánh giá'], $today)[0] !== null, true);
+check('trường không hỗ trợ (lương) bị từ chối', ContractAddendumPolicy::validate(['field' => 'base_salary', 'value' => 20000000, 'effective_date' => $today, 'reason' => 'Thử đổi lương'], $today)[0] !== null, true);
+check('lý do quá ngắn bị từ chối', ContractAddendumPolicy::validate(['field' => 'job_title', 'value' => 'A', 'effective_date' => $today, 'reason' => 'ngắn'], $today)[0] !== null, true);
+
+echo "\nPayrollExtraPolicy\n";
+check('khoản thưởng hợp lệ', PayrollExtraPolicy::validate(['kind' => 'BONUS', 'amount' => 1_000_000, 'reason' => 'Thưởng hoàn thành dự án Q4'])[0], null);
+check('loại khoản sai bị từ chối', PayrollExtraPolicy::validate(['kind' => 'PHAT', 'amount' => 1000, 'reason' => 'Lý do đủ dài để kiểm tra'])[0] !== null, true);
+check('số tiền 0 bị từ chối', PayrollExtraPolicy::validate(['kind' => 'ADVANCE', 'amount' => 0, 'reason' => 'Lý do đủ dài để kiểm tra'])[0] !== null, true);
+check('điều chỉnh kỳ trước cho phép số âm', PayrollExtraPolicy::validatePriorCorrection(['gross_amount' => -250000, 'reason' => 'Sửa lỗi OT tháng trước'])[0], null);
+check('điều chỉnh kỳ trước 0 bị từ chối', PayrollExtraPolicy::validatePriorCorrection(['gross_amount' => 0, 'reason' => 'Sửa lỗi OT tháng trước'])[0] !== null, true);
+
+echo "\nBHXH theo tiền lương thực trả\n";
+$noWork = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 1_500_000, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 0, 'tax_year' => 2026]);
+check('không công, không OT → không trích BHXH/BHYT/BHTN', $noWork['social_insurance'], 0.0);
+check('không công → không tính phần công ty đóng', $noWork['breakdown']['employer']['total'], 0.0);
+check('không công, chỉ có phụ cấp → thực nhận không âm (= phụ cấp)', $noWork['net_salary'], 1_500_000.0);
+$noWorkSick = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 0, 'sick_leave_days' => 2, 'tax_year' => 2026]);
+check('trợ cấp ốm vẫn tính trên lương đóng BHXH đầy đủ', near($noWorkSick['sick_benefit'], 1_022_727.27), true);
+$withWork = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 1, 'tax_year' => 2026]);
+check('có công → vẫn trích BHXH như cũ (10,5% = 1.575.000đ)', near($withWork['social_insurance'], 1_575_000.0), true);
+
+echo "\nHoạt động ngày lễ: làm việc được trả 300% (không phải OT)\n";
+$hol = PayrollEngine::calculateDetailed(['base_salary' => 21_000_000, 'allowance' => 0, 'insurance_salary' => 21_000_000, 'standard_days' => 21, 'actual_days' => 21, 'holiday_work_hours' => 8, 'tax_year' => 2026]);
+$plain = PayrollEngine::calculateDetailed(['base_salary' => 21_000_000, 'allowance' => 0, 'insurance_salary' => 21_000_000, 'standard_days' => 21, 'actual_days' => 21, 'tax_year' => 2026]);
+check('làm 8 giờ ngày lễ: thêm 300% lương giờ (125.000 × 8 × 3 = 3.000.000)', near($hol['gross_salary'] - $plain['gross_salary'], 3_000_000.0), true);
+check('ngày lễ làm việc không tính vào giờ OT', $hol['breakdown']['attendance']['ot_hours'], 0.0);
+$holTotal = PayrollEngine::calculateDetailed(['base_salary' => 21_000_000, 'allowance' => 0, 'insurance_salary' => 21_000_000, 'standard_days' => 21, 'actual_days' => 20, 'holiday_work_hours' => 8, 'tax_year' => 2026]);
+check('đi làm 1 ngày lễ: tổng = 20 ngày công + 3 lần lương giờ (không cộng 100%)', near($holTotal['gross_salary'], 23_000_000.0), true);
+
+echo "\nChốt chặn thực nhận không âm; thu hồi tối đa 30% thực nhận\n";
+$rec = ['base_salary' => 10_000_000, 'allowance' => 0, 'insurance_salary' => 10_000_000, 'standard_days' => 22, 'actual_days' => 22, 'tax_year' => 2026];
+$r1 = PayrollEngine::calculateDetailed($rec + ['recovery' => 1_500_000]);
+check('thu hồi 1,5tr (trong giới hạn 30%) được trừ đủ', $r1['breakdown']['extras']['recovery_applied'], 1_500_000.0);
+check('thực nhận = 8,95tr − 1,5tr = 7,45tr', near($r1['net_salary'], 7_450_000.0), true);
+$r2 = PayrollEngine::calculateDetailed($rec + ['recovery' => 5_000_000]);
+check('thu hồi 5tr chỉ trừ tối đa 30% thực nhận (2.685.000đ)', near($r2['breakdown']['extras']['recovery_applied'], 2_685_000.0), true);
+check('phần còn lại 2.315.000đ chuyển sang kỳ sau (không mất)', near($r2['breakdown']['extras']['recovery_remaining'], 2_315_000.0), true);
+check('thực nhận sau thu hồi = 6.265.000đ', near($r2['net_salary'], 6_265_000.0), true);
+$r3 = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 1_500_000, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 0, 'tax_year' => 2026, 'recovery' => 1_500_000]);
+check('không công chỉ có phụ cấp 1,5tr, thu hồi 1,5tr → thực nhận ≥ 0 (= 1.050.000đ)', near($r3['net_salary'], 1_050_000.0), true);
+$r4 = PayrollEngine::calculateDetailed(['base_salary' => 10_000_000, 'allowance' => 0, 'insurance_salary' => 10_000_000, 'standard_days' => 22, 'actual_days' => 0, 'tax_year' => 2026, 'recovery' => 1_500_000]);
+check('không có thực nhận → không trừ được, thực nhận không âm (= 0)', $r4['net_salary'], 0.0);
+$r5 = PayrollEngine::calculateDetailed($rec + ['advance' => 20_000_000]);
+check('tạm ứng vượt thực nhận → thực nhận = 0, không âm', $r5['net_salary'], 0.0);
+check('tạm ứng vượt phần còn lại được ghi nhận chưa trừ', near($r5['breakdown']['extras']['deduction_unapplied'], 11_050_000.0), true);
+
+echo "\nTrần ngày ốm đau theo số năm đóng BHXH\n";
+check('chưa rõ số năm đóng → 30 ngày', SickLeavePolicy::maxDays(null), 30);
+check('đóng 10 năm → 30 ngày', SickLeavePolicy::maxDays(10), 30);
+check('đóng 15 năm → 40 ngày', SickLeavePolicy::maxDays(15), 40);
+check('đóng 30 năm → 60 ngày', SickLeavePolicy::maxDays(30), 60);
+check('trong năm đã dùng 28/30, tháng này xin 5 → còn 2 ngày được hưởng', SickLeavePolicy::allowedThisMonth(30, 28, 5), 2.0);
+check('đã hết trần → 0 ngày', SickLeavePolicy::allowedThisMonth(30, 35, 3), 0.0);
+
+echo "\nGia hạn hợp đồng (Điều 20 BLLĐ 2019)\n";
+check('hợp đồng xác định thời hạn thứ 2 vẫn là xác định thời hạn', ContractRenewalPolicy::renewalType(1), 'FIXED_TERM');
+check('đã ký 2 hợp đồng xác định thời hạn → gia hạn thành không xác định thời hạn', ContractRenewalPolicy::renewalType(2), 'INDEFINITE');
+check('ngày bắt đầu mới = ngay sau ngày hết hạn', ContractRenewalPolicy::newStart('2026-11-30', '2026-12-02'), '2026-12-02');
+check('hết hạn đã lâu → bắt đầu từ hôm nay', ContractRenewalPolicy::newStart('2026-01-31', '2026-12-02'), '2026-12-02');
+check('gia hạn 12 tháng hợp lệ', ContractRenewalPolicy::validateFixedEnd('2026-12-02', '2027-12-01'), null);
+check('gia hạn quá 36 tháng bị từ chối', ContractRenewalPolicy::validateFixedEnd('2026-12-02', '2030-01-01') !== null, true);
+check('ngày kết thúc trước ngày bắt đầu bị từ chối', ContractRenewalPolicy::validateFixedEnd('2026-12-02', '2026-06-01') !== null, true);
+
+echo "\nOvertimePolicy (không bỏ phút, chỉ làm tròn lên)\n";
+check('ra đúng giờ kết thúc ca → 0 giờ OT', OvertimePolicy::hoursFromCheckout('17:30', '17:30'), 0.0);
+check('ra trước giờ kết thúc ca → 0 giờ OT (không âm)', OvertimePolicy::hoursFromCheckout('17:30', '17:29'), 0.0);
+check('1 phút sau ca → làm tròn lên 0,02 giờ (không bỏ qua)', OvertimePolicy::hoursFromCheckout('17:30', '17:31'), 0.02);
+check('16 phút sau ca → 0,27 giờ (không còn 0)', OvertimePolicy::hoursFromCheckout('17:30', '17:46'), 0.27);
+check('90 phút sau ca → 1,5 giờ', OvertimePolicy::hoursFromCheckout('17:30', '19:00'), 1.5);
+check('150 phút sau ca → 2,5 giờ', OvertimePolicy::hoursFromCheckout('17:30', '20:00'), 2.5);
+check('thứ Hai là ngày làm việc', OvertimePolicy::isWeekday('2026-11-02'), true);
+check('thứ Bảy không phải ngày làm việc theo ca', OvertimePolicy::isWeekday('2026-11-07'), false);
+
+echo "\nOT theo phiếu làm thêm đã duyệt (phần giao nhau với giờ thực tế)\n";
+check('phiếu 17:30–19:00, ra 19:00 → 90 phút', OvertimePolicy::overlapMinutes('17:30', '19:00', '17:30', '19:00'), 90);
+check('phiếu 17:30–19:00, ra 18:15 → 45 phút (chỉ tính phần thực tế)', OvertimePolicy::overlapMinutes('17:30', '19:00', '17:30', '18:15'), 45);
+check('phiếu 18:00–19:00, ra 17:45 (không ở lại) → 0 phút', OvertimePolicy::overlapMinutes('18:00', '19:00', '17:30', '17:45'), 0);
+check('không có phiếu → 0 phút, không tự suy ra OT', OvertimePolicy::overlapMinutes('00:00', '00:00', '17:30', '20:00'), 0);
+check('90 phút → 1,5 giờ', OvertimePolicy::hoursFromMinutes(90), 1.5);
+check('16 phút → 0,27 giờ (làm tròn lên)', OvertimePolicy::hoursFromMinutes(16), 0.27);
+check('khung giờ hợp lệ 17:30–19:00', OvertimePolicy::validateWindow('17:30', '19:00'), null);
+check('giờ kết thúc trước giờ bắt đầu → lỗi', OvertimePolicy::validateWindow('19:00', '17:30') !== null, true);
+check('phiếu quá 4 giờ bị từ chối (không quá 50% giờ làm bình thường)', OvertimePolicy::validateWindow('17:30', '22:00') !== null, true);
+check('phiếu đúng 4 giờ được chấp nhận', OvertimePolicy::validateWindow('17:30', '21:30'), null);
+check('hạn tạo phiếu: ngày làm 25/11 → hạn 02/12', OvertimePolicy::requestDeadline('2026-11-25'), '2026-12-02');
+check('hôm nay trong hạn → được tạo phiếu', OvertimePolicy::withinRequestDeadline('2026-11-25', '2026-12-02'), true);
+check('quá hạn 1 ngày → không được tạo phiếu thường', OvertimePolicy::withinRequestDeadline('2026-11-25', '2026-12-03'), false);
+check('giới hạn tháng 40 giờ = 2400 phút', OvertimePolicy::MONTHLY_LIMIT_MINUTES, 2400);
 
 $total = $passed + count($failed);
 echo "\n" . ($failed ? "\033[31m✗ {$passed}/{$total} đạt\033[0m\n" : "\033[32m✓ {$passed}/{$total} đạt\033[0m\n");

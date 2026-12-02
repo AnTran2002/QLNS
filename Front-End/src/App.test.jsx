@@ -152,34 +152,15 @@ const ATT_ROW = {
 };
 
 describe("Chấm công & OT", () => {
-  it("mở form điều chỉnh OT, yêu cầu lý do và lưu dữ liệu OT", async () => {
+  it("kế toán không sửa OT tay: OT hiển thị theo phiếu đã duyệt", async () => {
     api.me.mockResolvedValue({ user: PAYROLL_USER });
     const period = { id: 2, month_year: "2026-11", standard_days: 22, status: "DRAFT" };
     api.payrollAttendance.mockResolvedValue({ period, items: [{ ...ATT_ROW, actual_days: 13, ot_hours: 4.5 }] });
-    api.saveAttendance.mockResolvedValue({
-      period,
-      updated_count: 1,
-      items: [{ ...ATT_ROW, payroll_item_id: 9, actual_days: 13, ot_hours: 4, gross_salary: 20000000, net_salary: 18000000 }],
-    });
     renderApp("/ke-toan/cham-cong?ky=2");
-    const user = userEvent.setup();
     expect(await screen.findByRole("heading", { name: "Chấm công & OT" })).toBeInTheDocument();
-    const days = await screen.findByLabelText("Ngày công của Trần Thị Bình");
-    expect(days.tagName).not.toBe("INPUT");
-    expect(days).toHaveTextContent("13");
-    await user.click(await screen.findByRole("button", { name: "Điều chỉnh OT của Trần Thị Bình" }));
-    await user.click(screen.getByRole("button", { name: "Xác nhận thay đổi" }));
+    expect(screen.queryByRole("button", { name: "Điều chỉnh OT của Trần Thị Bình" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Theo phiếu duyệt")).toBeInTheDocument();
     expect(api.saveAttendance).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("Lý do cần cụ thể");
-    await user.clear(screen.getByLabelText("Giờ OT điều chỉnh"));
-    await user.type(screen.getByLabelText("Giờ OT điều chỉnh"), "4");
-    await user.type(screen.getByLabelText("Lý do thay đổi"), "Điều chỉnh OT theo xác nhận quản lý");
-    await user.click(screen.getByRole("button", { name: "Xác nhận thay đổi" }));
-    await waitFor(() => expect(api.saveAttendance).toHaveBeenCalledWith(2, [{
-      user_id: 2,
-      ot_hours: 4,
-      reason: "Điều chỉnh OT theo xác nhận quản lý",
-    }]));
   });
 
   it("không cung cấp ô sửa ngày công cho kế toán", async () => {

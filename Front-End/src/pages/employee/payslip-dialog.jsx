@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PeriodStatusBadge } from "@/components/app/kit";
 import { PayslipBreakdown, PayslipHeader } from "@/components/app/payslip";
 import { payslipDownloadUrl } from "@/lib/api";
+import { printPayslip } from "@/lib/print";
 
 /** Kỳ đã chốt (LOCKED/PAID) mới có phiếu lương phát hành — khớp PayrollModel::getPublishedPayslip. */
 export const isPublished = (status) => status === "LOCKED" || status === "PAID";
@@ -18,7 +19,7 @@ export function PayslipDialog({ item, user, onOpenChange }) {
           <DialogDescription>Chi tiết thu nhập và khấu trừ</DialogDescription>
         </DialogHeader>
         {item && (
-          <div className="grid gap-4">
+          <div id="payslip-print" className="grid gap-4">
             <PayslipHeader
               name={user?.full_name}
               code={user?.employee_code}
@@ -35,7 +36,7 @@ export function PayslipDialog({ item, user, onOpenChange }) {
               </p>
             )}
             <DialogFooter className="no-print gap-2">
-              <Button variant="outline" onClick={() => window.print()}>
+              <Button variant="outline" onClick={() => printPayslip()}>
                 <Printer /> In
               </Button>
               {published && (

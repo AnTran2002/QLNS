@@ -48,6 +48,15 @@ final class PayrollConfig
     public const MAX_OT_HOURS_PER_YEAR = 300;
     public const MIN_ANNUAL_LEAVE_DAYS = 12;
     public const MIN_PROBATION_SALARY_RATE = 0.85;
+    /** Thu hồi tiền đã chi sai: tối đa 30% thực nhận sau BH và thuế mỗi kỳ (theo nguồn tra cứu BLLĐ 2019 Điều 102, cần đối chiếu). */
+    public const RECOVERY_MAX_RATE = 0.30;
+    /** Trợ cấp ốm đau BHXH: 75% mức lương đóng BHXH theo ngày, do quỹ BHXH chi trả (Luật BHXH 2024). */
+    public const SICK_BENEFIT_RATE = 0.75;
+    /**
+     * Mức miễn thuế TNCN cho từng khoản phụ cấp (đ/tháng). Mặc định 0 = chưa miễn thuế khoản nào,
+     * giữ nguyên hành vi cũ. Kế toán phải xác nhận mức trước khi đặt số dương.
+     */
+    public const TAX_EXEMPT_ALLOWANCE_CAPS = ['meal' => 0, 'transport' => 0, 'phone' => 0, 'other' => 0];
 
     /** Số ngày thử việc tối đa theo Điều 25 BLLĐ 2019. */
     public const MAX_PROBATION_DAYS = [

@@ -64,6 +64,14 @@ class PayrollEngine
         $holidayDays = max(0.0, (float) ($in['holiday_days'] ?? 0));
         // Khoản điều chỉnh chênh lệch của kỳ đã chi trả trước đó (có thể âm).
         $priorAdjustment = (float) ($in['prior_adjustment'] ?? 0);
+        // Thưởng: chịu thuế, cộng vào Gross. Tạm ứng và khấu trừ khác: chỉ trừ vào thực nhận, không ảnh hưởng thuế/BH.
+        $bonus = max(0.0, (float) ($in['bonus'] ?? 0));
+        $advance = max(0.0, (float) ($in['advance'] ?? 0));
+        $deduction = max(0.0, (float) ($in['deduction'] ?? 0));
+        // Thu hồi tiền đã chi sai của kỳ trước (số dương = số tiền cần thu hồi; bị giới hạn 30% thực nhận).
+        $recovery = max(0.0, (float) ($in['recovery'] ?? 0));
+        // Phần phụ cấp được miễn thuế TNCN (không vượt phụ cấp thực nhận).
+        $allowanceExempt = min($allowance, max(0.0, (float) ($in['allowance_exempt'] ?? 0)));
 
         // ---- 1. Lương theo ngày công ----
         $effectiveBase = $baseSalary * $salaryRate;
@@ -115,8 +123,28 @@ class PayrollEngine
             }
         }
 
+        // ---- Làm việc vào ngày lễ, tết (Điều 98 BLLĐ 2019): trả TỔNG 300% lương giờ cho giờ đã làm ----
+        // Ngày lễ đã đi làm không nằm trong ngày công thường (PayrollInputs), nên đây là toàn bộ tiền công ngày đó.
+        // Không phải giờ làm thêm (OT), không cần phiếu.
+        $holidayWorkHours = max(0.0, (float) ($in['holiday_work_hours'] ?? 0));
+        if ($holidayWorkHours > 0) {
+            $holidayMultiplier = PayrollConfig::OT_MULTIPLIERS['holiday'];
+            $hwAmount = $holidayWorkHours * $hourlyRate * $holidayMultiplier;
+            $otPay += $hwAmount;
+            $taxExemptOvertime += $holidayWorkHours * $hourlyRate * ($holidayMultiplier - 1);
+            $otLines[] = [
+                'key' => 'holiday_work',
+                'label' => 'Làm việc ngày lễ, tết (300%, Điều 98 BLLĐ 2019)',
+                'formula' => self::num($holidayWorkHours) . ' giờ × ' . self::money($hourlyRate) . ' × ' . self::pct($holidayMultiplier),
+                'quantity' => round($holidayWorkHours, 2),
+                'unit_rate' => round($hourlyRate * $holidayMultiplier, 2),
+                'amount' => round($hwAmount, 2),
+                'taxable' => round($holidayWorkHours * $hourlyRate, 2),
+            ];
+        }
+
         // ---- 2 + tổng Gross ----
-        $grossSalary = $proRatedBaseSalary + $allowance + $otPay + $priorAdjustment;
+        $grossSalary = $proRatedBaseSalary + $allowance + $otPay + $priorAdjustment + $bonus;
 
         // ---- 4. Bảo hiểm bắt buộc ----
         $siCap = PayrollConfig::socialInsuranceCap();
@@ -125,10 +153,14 @@ class PayrollEngine
         $uiBase = min($insuranceSalary, $uiCap);
         $insuranceLines = [];
         $socialInsurance = 0.0;
+        // BHXH/BHYT/BHTN được trích theo tiền lương thực trả trong kỳ. Không có lương (không đi làm, không OT,
+        // không thưởng) thì không trích và không tính phần công ty đóng; phần $siBase vẫn dùng cho trợ cấp ốm đau.
+        $insuranceWage = $proRatedBaseSalary + $otPay + $bonus;
+        $contributes = $insuranceWage > 0;
         $insuranceSpec = [
-            'bhxh' => ['Bảo hiểm xã hội (BHXH)', $siBase, $siCap],
-            'bhyt' => ['Bảo hiểm y tế (BHYT)', $siBase, $siCap],
-            'bhtn' => ['Bảo hiểm thất nghiệp (BHTN)', $uiBase, $uiCap],
+            'bhxh' => ['Bảo hiểm xã hội (BHXH)', $contributes ? $siBase : 0.0, $siCap],
+            'bhyt' => ['Bảo hiểm y tế (BHYT)', $contributes ? $siBase : 0.0, $siCap],
+            'bhtn' => ['Bảo hiểm thất nghiệp (BHTN)', $contributes ? $uiBase : 0.0, $uiCap],
         ];
         $employerLines = [];
         $employerTotal = 0.0;
@@ -158,13 +190,17 @@ class PayrollEngine
             ];
         }
 
+        // ---- 4b. Trợ cấp ốm đau BHXH: quỹ BHXH chi trả, không tính vào Gross, không chịu thuế ----
+        $sickDays = max(0.0, (float) ($in['sick_leave_days'] ?? 0));
+        $sickBenefit = $standardDays > 0 ? $siBase / $standardDays * $sickDays * PayrollConfig::SICK_BENEFIT_RATE : 0.0;
+
         // ---- 5. Thuế TNCN ----
         $taxRules = PayrollConfig::taxRules($taxYear);
         $personalDeduction = $taxRules['personal_deduction'];
         $dependentDeduction = $dependents * $taxRules['dependent_deduction'];
         $taxDeduction = $personalDeduction + $dependentDeduction;
         $totalDeduction = $socialInsurance + $taxDeduction;
-        $taxableIncome = $grossSalary - $totalDeduction - $taxExemptOvertime;
+        $taxableIncome = $grossSalary - $totalDeduction - $taxExemptOvertime - $allowanceExempt;
         $taxBrackets = [];
         $personalTax = 0.0;
         if ($taxableIncome > 0) {
@@ -174,7 +210,19 @@ class PayrollEngine
         }
 
         // ---- 6. Thực nhận ----
-        $netSalary = $grossSalary - $socialInsurance - $personalTax;
+        // ---- Chốt chặn thực nhận ----
+        // Thực nhận trước khi trừ các khoản khấu trừ = gross − BH − thuế + trợ cấp ốm đau.
+        $netBeforeDeductions = $grossSalary - $socialInsurance - $personalTax + $sickBenefit;
+        $netBase = max(0.0, $netBeforeDeductions);
+        // Tạm ứng và khấu trừ khác không được vượt phần thực nhận còn lại (thực nhận không bao giờ âm).
+        $postApplied = min($advance + $deduction, $netBase);
+        $postUnapplied = ($advance + $deduction) - $postApplied;
+        $afterPost = $netBase - $postApplied;
+        // Thu hồi tiền đã chi sai (BLLĐ 2019 Điều 102, theo nguồn tra cứu): không quá 30% thực nhận sau BH và thuế.
+        $recoveryCap = floor($netBase * PayrollConfig::RECOVERY_MAX_RATE * 100) / 100;
+        $recoveryApplied = min($recovery, $recoveryCap, $afterPost);
+        $recoveryRemaining = $recovery - $recoveryApplied;
+        $netSalary = $afterPost - $recoveryApplied;
 
         $earnings = [];
         $earnings[] = [
@@ -225,6 +273,26 @@ class PayrollEngine
                 'amount' => round($priorAdjustment, 2),
             ];
         }
+        if ($bonus > 0) {
+            $earnings[] = [
+                'key' => 'bonus',
+                'label' => 'Thưởng (chịu thuế TNCN)',
+                'formula' => 'Theo quyết định thưởng của kỳ',
+                'quantity' => 1,
+                'unit_rate' => round($bonus, 2),
+                'amount' => round($bonus, 2),
+            ];
+        }
+        if ($sickBenefit > 0) {
+            $earnings[] = [
+                'key' => 'sick_benefit',
+                'label' => 'Trợ cấp ốm đau BHXH chi trả (75%, không chịu thuế)',
+                'formula' => self::money($siBase) . ' ÷ ' . self::num($standardDays) . ' công × ' . self::num($sickDays) . ' ngày × ' . self::pct(PayrollConfig::SICK_BENEFIT_RATE),
+                'quantity' => $sickDays,
+                'unit_rate' => round($siBase / max(1, $standardDays) * PayrollConfig::SICK_BENEFIT_RATE, 2),
+                'amount' => round($sickBenefit, 2),
+            ];
+        }
         $earnings = array_merge($earnings, $otLines);
 
         $notes = [];
@@ -240,8 +308,17 @@ class PayrollEngine
         if ($paidLeaveDays > $paidLeaveCounted) {
             $notes[] = 'Một phần ngày phép không cộng thêm vì đã đủ công chuẩn trong tháng.';
         }
+        if ($recoveryRemaining > 0.001) {
+            $notes[] = 'Khoản thu hồi chưa trừ hết ' . self::money($recoveryRemaining) . ' vì không vượt quá 30% thực nhận trong kỳ này; phần còn lại cần kế toán tạo khoản thu hồi mới ở kỳ sau.';
+        }
+        if ($postUnapplied > 0.001) {
+            $notes[] = 'Tạm ứng/khấu trừ vượt phần thực nhận nên chỉ trừ được ' . self::money($postApplied) . ' trong kỳ này.';
+        }
         if ($taxableIncome <= 0) {
             $notes[] = 'Thu nhập sau giảm trừ chưa đến ngưỡng chịu thuế nên thuế TNCN = 0đ.';
+        }
+        if (!$contributes && $insuranceSalary > 0) {
+            $notes[] = 'Kỳ này không có lương thực trả nên không trích BHXH/BHYT/BHTN (đóng theo tiền lương thực trả).';
         }
 
         $breakdown = [
@@ -305,6 +382,16 @@ class PayrollEngine
                 'total_withheld' => round($socialInsurance + $personalTax, 2),
                 'net_salary' => round($netSalary, 2),
             ],
+            'extras' => [
+                'bonus' => round($bonus, 2),
+                'sick_benefit' => round($sickBenefit, 2),
+                'advance' => round($advance, 2),
+                'deduction' => round($deduction, 2),
+                'allowance_exempt' => round($allowanceExempt, 2),
+                'recovery_applied' => round($recoveryApplied, 2),
+                'recovery_remaining' => round($recoveryRemaining, 2),
+                'deduction_unapplied' => round($postUnapplied, 2),
+            ],
             'notes' => $notes,
         ];
 
@@ -323,6 +410,14 @@ class PayrollEngine
             'total_deduction' => round($totalDeduction, 2),
             'taxable_income' => round($taxableIncome, 2),
             'personal_tax' => round($personalTax, 2),
+            'bonus' => round($bonus, 2),
+            'sick_benefit' => round($sickBenefit, 2),
+            'advance' => round($advance, 2),
+            'deduction' => round($deduction, 2),
+            'allowance_exempt' => round($allowanceExempt, 2),
+            'recovery_applied' => round($recoveryApplied, 2),
+            'recovery_remaining' => round($recoveryRemaining, 2),
+            'deduction_unapplied' => round($postUnapplied, 2),
             'net_salary' => round($netSalary, 2),
             'breakdown' => $breakdown,
         ];

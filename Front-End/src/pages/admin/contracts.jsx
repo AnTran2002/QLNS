@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { Eye, FileSignature, Loader2, MoreHorizontal, Pencil, ShieldCheck, Users, Wallet } from "lucide-react";
+import { Ban, Eye, FileSignature, Loader2, MoreHorizontal, Pencil, ShieldCheck, Users, Wallet } from "lucide-react";
+import { AddendumDialog, ExpiringContractsPanel, RenewDialog, TerminateDialog } from "@/pages/admin/contract-lifecycle";
 import { toast } from "sonner";
 import { Button } from "@/components/animate-ui/components/buttons/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/animate-ui/components/radix/dialog";
@@ -294,6 +295,9 @@ export default function ContractsPage() {
   const { data: employees = [] } = useQuery({ queryKey: ["employees"], queryFn: api.employees });
   const [query, setQuery] = useState("");
   const [adjusting, setAdjusting] = useState(null);
+  const [addending, setAddending] = useState(null); // hợp đồng đang lập phụ lục
+  const [terminating, setTerminating] = useState(null); // { id, full_name, employee_code }
+  const [renewing, setRenewing] = useState(null); // hợp đồng đang gia hạn
   const [viewingId, setViewingId] = useState(null); // user_id của nhân viên đang xem chi tiết
   const [editing, setEditing] = useState(null); // hồ sơ nhân viên đang sửa
   const [searchParams, setSearchParams] = useSearchParams();
@@ -340,6 +344,11 @@ export default function ContractsPage() {
           <StatTile label="BHXH người lao động" value={<MoneyShort value={totals.insurance} />} icon={ShieldCheck} hint={`${(insuranceRate * 100).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}% lương đóng BHXH`} />
         </RevealGroup>
       </div>
+
+      <ExpiringContractsPanel
+        onTerminate={(row) => setTerminating({ id: row.contract_id, full_name: row.full_name, employee_code: row.employee_code })}
+        onRenew={(row) => setRenewing({ id: row.contract_id, full_name: row.full_name, employee_code: row.employee_code })}
+      />
 
       <Reveal delay={100}>
         <SearchField value={query} onChange={setQuery} placeholder="Tìm theo tên, mã nhân viên, phòng ban" label="Tìm hợp đồng" />
@@ -411,6 +420,10 @@ export default function ContractsPage() {
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onSelect={() => setAdjusting(c)}><Wallet /> Điều chỉnh lương</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setAddending(c)}><FileSignature /> Lập phụ lục</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setTerminating({ id: c.id, full_name: c.full_name, employee_code: c.employee_code })}>
+                              <Ban /> Chấm dứt hợp đồng
+                            </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>
@@ -442,6 +455,10 @@ export default function ContractsPage() {
           {adjusting && <SalaryAdjustmentForm contract={adjusting} onOpenChange={(o) => !o && setAdjusting(null)} />}
         </DialogContent>
       </Dialog>
+
+      {addending && <AddendumDialog contract={addending} onOpenChange={(o) => !o && setAddending(null)} />}
+      {terminating && <TerminateDialog contract={terminating} onOpenChange={(o) => !o && setTerminating(null)} />}
+      {renewing && <RenewDialog contract={renewing} onOpenChange={(o) => !o && setRenewing(null)} />}
     </div>
   );
 }

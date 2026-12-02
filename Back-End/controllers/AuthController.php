@@ -1,7 +1,45 @@
 <?php
 
+require_once __DIR__ . '/../services/PasswordPolicy.php';
+
 class AuthController
 {
+    /**
+     * POST auth/change-password — đổi mật khẩu của chính mình.
+     * Bắt buộc với tài khoản đang dùng mật khẩu tạm (users.must_change_password = 1).
+     */
+    public function changePassword()
+    {
+        if (!require_method('POST') || !require_auth()) {
+            return;
+        }
+        $input = read_json_body();
+        if ($input === null) {
+            return json_response(400, null, 'Dữ liệu JSON không hợp lệ');
+        }
+
+        $userId = (int) $_SESSION['user_id'];
+        $model = new UserModel();
+        $hash = $model->getPasswordHash($userId);
+        if ($hash === null) {
+            return json_response(404, null, 'Không tìm thấy tài khoản');
+        }
+
+        $current = (string) ($input['current_password'] ?? '');
+        $new = (string) ($input['new_password'] ?? '');
+        if (!password_verify($current, $hash)) {
+            return json_response(401, null, 'Mật khẩu hiện tại không chính xác');
+        }
+        $error = PasswordPolicy::validateNew($new, $current);
+        if ($error !== null) {
+            return json_response(422, null, $error);
+        }
+
+        $model->setPassword($userId, password_hash($new, PASSWORD_DEFAULT), false);
+        session_regenerate_id(true);
+        json_response(200, null, 'Đã đổi mật khẩu thành công');
+    }
+
     /**
      * POST /login — JSON {employee_code / email, password}
      */
@@ -36,6 +74,12 @@ class AuthController
         if (!$user || !password_verify($password, $user['password'])) {
             http_response_code(401);
             echo json_encode(['success' => false, 'data' => null, 'message' => 'Mã nhân viên hoặc mật khẩu không chính xác']);
+            return;
+        }
+        // Nhân viên đã thôi việc không được đăng nhập (không xem được phiếu lương hay dữ liệu cá nhân).
+        if (($user['status'] ?? '') === 'Đã thôi việc') {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'data' => null, 'message' => 'Tài khoản đã thôi việc, không thể đăng nhập']);
             return;
         }
 

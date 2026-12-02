@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react";
 import {
   Bell,
   Building2,
+  Clock,
   CalendarCheck,
   ClipboardList,
   FileSignature,
@@ -25,6 +26,9 @@ import { Toaster } from "@/components/app/toaster";
 import { AuthProvider, hasRole, homeFor, useAuth } from "@/hooks/use-auth";
 import { ThemeProvider } from "@/hooks/use-theme";
 import LoginPage from "@/pages/login";
+import ChangePasswordPage from "@/pages/change-password";
+import EmployeeOvertimePage from "@/pages/employee/overtime";
+import OvertimeReviewPage from "@/pages/admin/overtime-review";
 
 // Mỗi trang tách thành chunk riêng để chỉ tải khi người dùng mở khu vực tương ứng.
 const EmployeesPage = lazy(() => import("@/pages/admin/employees"));
@@ -60,6 +64,7 @@ const HR_NAV = [
       { to: "/nhan-su/nhan-vien", label: "Nhân viên", icon: Users },
       { to: "/nhan-su/phong-ban", label: "Phòng ban", icon: Building2 },
       { to: "/nhan-su/nghi-phep", label: "Nghỉ phép", icon: Plane },
+      { to: "/nhan-su/lam-them", label: "Làm thêm giờ", icon: Clock },
     ],
   },
 ];
@@ -89,6 +94,7 @@ const EMPLOYEE_NAV = [
       { to: "/nhan-vien/phieu-luong", label: "Phiếu lương", icon: FileText },
       { to: "/nhan-vien/cham-cong", label: "Chấm công", icon: CalendarCheck },
       { to: "/nhan-vien/nghi-phep", label: "Nghỉ phép", icon: Plane },
+      { to: "/nhan-vien/lam-them", label: "Làm thêm giờ", icon: Clock },
       { to: "/nhan-vien/dong-nghiep", label: "Đồng nghiệp", icon: UsersRound },
       { to: "/nhan-vien/thong-bao", label: "Thông báo", icon: Bell },
     ],
@@ -139,6 +145,9 @@ function GuestOnly({ children }) {
 }
 
 export function AppRoutes() {
+  const { user, isLoading } = useAuth();
+  // Tài khoản dùng mật khẩu tạm phải đổi mật khẩu trước khi vào bất kỳ khu vực nào.
+  if (!isLoading && user?.must_change_password) return <ChangePasswordPage />;
   return (
     <Routes>
       <Route path="/" element={<RootRedirect />} />
@@ -150,6 +159,7 @@ export function AppRoutes() {
         <Route path="nhan-vien" element={<EmployeesPage />} />
         <Route path="phong-ban" element={<DepartmentsPage />} />
         <Route path="nghi-phep" element={<LeaveRequestsPage />} />
+        <Route path="lam-them" element={<OvertimeReviewPage />} />
         <Route path="hop-dong" element={<ContractsPage />} />
       </Route>
 
@@ -165,6 +175,7 @@ export function AppRoutes() {
         <Route path="phieu-luong" element={<EmployeePayslips />} />
         <Route path="cham-cong" element={<EmployeeAttendance />} />
         <Route path="nghi-phep" element={<EmployeeLeave />} />
+        <Route path="lam-them" element={<EmployeeOvertimePage />} />
         <Route path="dong-nghiep" element={<EmployeeTeam />} />
         <Route path="thong-bao" element={<EmployeeNotifications />} />
       </Route>

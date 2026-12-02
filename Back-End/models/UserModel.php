@@ -8,7 +8,7 @@ class UserModel extends BaseModel
 
     /** Các cột an toàn để trả về Front-End (không bao giờ có password). */
     private const BASE_COLUMNS = "u.id, u.employee_code, u.full_name, u.email, u.role,
-        u.department, u.position, u.status,
+        u.department, u.position, u.status, u.must_change_password,
         COALESCE(u.joined_at, DATE(u.created_at)) AS joined_at, u.created_at";
 
     /** Thông tin cá nhân lấy từ hợp đồng (migration 009) — chỉ trả cho chính chủ và HR. */
@@ -74,11 +74,11 @@ class UserModel extends BaseModel
             "INSERT INTO {$this->table}
                 (employee_code, full_name, email, phone, date_of_birth, gender, national_id, national_id_issued_date,
                  national_id_issued_place, address, tax_code, password, role, department, position, branch_id, status, joined_at,
-                 bank_name, bank_account_name, bank_account_number, tutorial_completed_at)
+                 bank_name, bank_account_name, bank_account_number, tutorial_completed_at, must_change_password)
              VALUES
                 (:employee_code, :full_name, :email, :phone, :date_of_birth, :gender, :national_id, :national_id_issued_date,
                  :national_id_issued_place, :address, :tax_code, :password, 'EMPLOYEE', :department, :position, :branch_id, :status, :joined_at,
-                 :bank_name, :bank_account_name, :bank_account_number, NULL)"
+                 :bank_name, :bank_account_name, :bank_account_number, NULL, 1)"
         );
         $stmt->execute([
             'employee_code' => $d['employee_code'],
@@ -130,6 +130,22 @@ class UserModel extends BaseModel
         $stmt = $this->db->prepare("SELECT * FROM {$this->table} WHERE email = :email LIMIT 1");
         $stmt->execute(['email' => $email]);
         return $stmt->fetch();
+    }
+
+    /** Hash mật khẩu hiện tại (chỉ dùng để xác minh khi đổi mật khẩu). */
+    public function getPasswordHash(int $id): ?string
+    {
+        $stmt = $this->db->prepare("SELECT password FROM {$this->table} WHERE id = :id LIMIT 1");
+        $stmt->execute(['id' => $id]);
+        $hash = $stmt->fetchColumn();
+        return $hash === false ? null : (string) $hash;
+    }
+
+    /** Đặt mật khẩu mới; $mustChange = true để buộc đổi lại ở lần sau (dùng cho mật khẩu tạm). */
+    public function setPassword(int $id, string $passwordHash, bool $mustChange): void
+    {
+        $stmt = $this->db->prepare("UPDATE {$this->table} SET password = :password, must_change_password = :flag WHERE id = :id");
+        $stmt->execute(['password' => $passwordHash, 'flag' => $mustChange ? 1 : 0, 'id' => $id]);
     }
 
     /**
