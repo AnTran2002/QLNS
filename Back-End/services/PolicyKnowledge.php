@@ -76,18 +76,36 @@ final class PolicyKnowledge
             }
             // Cần ít nhất MIN_TERMS từ khác nhau trùng, để một từ chung không kéo mục vô can vào.
             if ($matchedTerms >= self::MIN_TERMS) {
-                $scored[] = ['score' => $score, 'i' => $i];
+                // Mục rất dài dễ trùng nhiều từ chung: giảm điểm theo độ dài để mục ngắn đúng trọng tâm không bị lấn át.
+                $length = mb_strlen($s['body']);
+                $scored[] = ['score' => $score * 1000 / (1000 + $length), 'i' => $i];
             }
         }
         usort($scored, fn ($a, $b) => $b['score'] <=> $a['score'] ?: $a['i'] <=> $b['i']);
 
+        return self::fill($sections, array_column($scored, 'i'), $max, $maxChars);
+    }
+
+    /**
+     * Lấy các mục theo thứ tự ưu tiên, trong ngân sách ký tự. Mục không vừa thì BỎ QUA để mục nhỏ hơn sau đó
+     * được lấy; chỉ cắt bớt khi mục đứng đầu đã quá dài. Tránh một mục dài bị khớp nhầm làm cụt mục đúng.
+     * @param int[] $order chỉ số mục theo thứ tự ưu tiên
+     */
+    public static function fill(array $sections, array $order, int $max, int $maxChars): array
+    {
         $picked = [];
         $chars = 0;
-        foreach (array_slice($scored, 0, $max) as $item) {
-            $s = $sections[$item['i']];
+        foreach ($order as $i) {
+            if (count($picked) >= $max) {
+                break;
+            }
+            $s = $sections[$i];
             $len = mb_strlen($s['body']);
             if ($chars + $len > $maxChars) {
-                $s['body'] = mb_substr($s['body'], 0, max(0, $maxChars - $chars));
+                if ($picked !== []) {
+                    continue;
+                }
+                $s['body'] = mb_substr($s['body'], 0, $maxChars);
                 $len = mb_strlen($s['body']);
             }
             if ($len === 0) {
@@ -99,10 +117,28 @@ final class PolicyKnowledge
         return $picked;
     }
 
-    /** Từ khoá: chữ và số (có dấu tiếng Việt), chữ thường, bỏ từ quá ngắn. */
+    /**
+     * Cách gọi khác thường gặp trong câu hỏi, và cụm chuẩn trong tài liệu. Thêm cụm chuẩn, giữ nguyên từ gốc,
+     * nên câu hỏi dùng "tăng ca" vẫn khớp mục viết "làm thêm giờ".
+     */
+    private const SYNONYMS = [
+        'tăng ca' => 'tăng ca làm thêm giờ',
+        'bhxh' => 'bhxh bảo hiểm xã hội',
+        'bhyt' => 'bhyt bảo hiểm y tế',
+        'bhtn' => 'bhtn bảo hiểm thất nghiệp',
+        'làm ở nhà' => 'làm ở nhà làm từ xa',
+        'làm online' => 'làm online làm từ xa',
+        'giảm trừ gia cảnh' => 'giảm trừ gia cảnh thuế thu nhập cá nhân',
+        'giảm trừ' => 'giảm trừ thuế thu nhập cá nhân',
+    ];
+
+    /** Từ khoá: chữ và số (có dấu tiếng Việt), chữ thường, bỏ từ quá ngắn, có mở rộng từ đồng nghĩa. */
     public static function tokens(string $text): array
     {
-        preg_match_all('/[\p{L}\p{N}]+/u', mb_strtolower($text), $m);
+        $lower = mb_strtolower($text);
+        $lower = strtr($lower, self::SYNONYMS);
+        $lower = preg_replace('/\bot\b/u', 'ot làm thêm giờ', $lower) ?? $lower;
+        preg_match_all('/[\p{L}\p{N}]+/u', $lower, $m);
         return array_values(array_filter($m[0], fn ($w) => mb_strlen($w) >= 2));
     }
 }

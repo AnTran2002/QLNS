@@ -78,9 +78,12 @@ export function ValidationReport({ validation, className }) {
 /* Dữ liệu đọc được từ hợp đồng                                         */
 /* ------------------------------------------------------------------ */
 
-function displayValue(field, value) {
+function displayValue(field, value, enumLabels) {
   if (value === null || value === undefined || value === "") return null;
   if (typeof value === "boolean") return value ? "Có" : "Không";
+  // Trường enum lưu mã (FIXED_TERM, HIGH_SKILL): hiển thị nhãn tiếng Việt từ schema.
+  const label = enumLabels?.[field.key]?.[value];
+  if (label) return label;
   switch (field.type) {
     case "date":
       return formatDate(value);
@@ -107,7 +110,7 @@ export function ExtractedData({ data, schema, className }) {
             <h4 className="border-b border-border/70 bg-muted/40 px-3.5 py-2 text-[12.5px] font-semibold tracking-wide text-muted-foreground">{title}</h4>
             <dl className="grid divide-y divide-border/50">
               {fields.map((f) => {
-                const v = displayValue(f, data[f.key]);
+                const v = displayValue(f, data[f.key], schema.enum_labels);
                 const multiline = f.key === "commitments" || (typeof v === "string" && v.includes("\n"));
                 return (
                   <div key={f.key} className="grid gap-1 px-3.5 py-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-3">

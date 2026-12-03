@@ -25,6 +25,10 @@ final class PersonalAnswers
     public const INTENT_HOLIDAYS = 'holidays';
     public const INTENT_OT = 'ot';
     public const INTENT_REMOTE = 'remote';
+    public const INTENT_LATE = 'late';
+    public const INTENT_TODAY = 'today';
+    public const INTENT_REPORT = 'report';
+    public const INTENT_INSURANCE = 'insurance';
 
     /**
      * Phân loại câu hỏi cá nhân. Trả về null nếu không phải câu hỏi về dữ liệu của chính người hỏi.
@@ -61,7 +65,11 @@ final class PersonalAnswers
             && !preg_match('/(đơn|phiếu|hồ sơ|hợp đồng)[^?]*(của (tôi|mình))/u', $q)) {
             return self::INTENT_HR;
         }
-        $owned = (bool) preg_match('/(của tôi|của mình|của em|tôi đã|mình đã|tôi nhận|tôi làm|tôi đi|tôi nghỉ|tôi đang|tôi kiếm|tôi được|còn bao nhiêu|tôi còn|mình còn|tháng này tôi|tôi có)/u', $q);
+        // Số liệu hôm nay (đi muộn, vắng) của cả công ty: chỉ HR xem, không có tên.
+        if (!preg_match('/của tôi|của mình|tôi/u', $q) && preg_match('/hôm nay/u', $q) && preg_match('/đi muộn|vắng|đi làm/u', $q)) {
+            return self::INTENT_HR;
+        }
+        $owned = (bool) preg_match('/(của tôi|của mình|của em|tôi đã|mình đã|tôi nhận|tôi làm|tôi đi|tôi nghỉ|tôi đang|tôi kiếm|tôi được|còn bao nhiêu|tôi còn|mình còn|tháng này tôi|tôi có|tôi nộp|nộp chưa|tôi chưa|chấm chưa|tôi bị)/u', $q);
         if (!$owned) {
             // Câu hỏi tổng hợp (số nhân viên, đơn chờ duyệt) không thuộc về một người: chỉ HR được xem.
             if (preg_match('/\bhr\b|liên hệ.*(ai|nào|đâu)|ai là hr|nhân sự/u', $q) && !preg_match('/chờ duyệt|bao nhiêu nhân viên|số nhân viên|tổng nhân viên/u', $q)) {
@@ -71,6 +79,18 @@ final class PersonalAnswers
         }
         if (preg_match('/phiếu lương|lương tháng|lương của|thực nhận|net/u', $q)) {
             return self::INTENT_PAYSLIP;
+        }
+        if (preg_match('/bảo hiểm|bhxh|bhyt|bhtn/u', $q)) {
+            return self::INTENT_INSURANCE;
+        }
+        if (preg_match('/báo cáo (công việc )?tuần|báo cáo tuần/u', $q)) {
+            return self::INTENT_REPORT;
+        }
+        if (preg_match('/hôm nay/u', $q) && preg_match('/chấm|vào làm|giờ vào|check|đã vào/u', $q)) {
+            return self::INTENT_TODAY;
+        }
+        if (preg_match('/đi muộn|muộn/u', $q)) {
+            return self::INTENT_LATE;
         }
         // Đồng nghiệp cùng phòng: chỉ tên, mã, chức danh (đúng với trang Đồng nghiệp), không có lương hay email.
         if (preg_match('/đồng nghiệp|cùng phòng|trong phòng|cùng nhóm/u', $q)) {
@@ -115,6 +135,10 @@ final class PersonalAnswers
             self::INTENT_TEAM => self::team($db, $userId),
             self::INTENT_OT => self::ot($db, $userId, $month),
             self::INTENT_REMOTE => self::remote($db, $userId, $month),
+            self::INTENT_LATE => self::late($db, $userId, $month),
+            self::INTENT_TODAY => self::today($db, $userId),
+            self::INTENT_REPORT => self::report($db, $userId),
+            self::INTENT_INSURANCE => self::insurance($db, $userId),
             default => 'Tôi chưa hiểu câu hỏi này. Bạn thử hỏi về ngày công, nghỉ phép, phiếu lương, làm thêm giờ hoặc làm từ xa.',
         };
     }
@@ -248,6 +272,17 @@ Bạn có thể liên hệ trực tiếp với một trong các bạn này hoặ
             return $remote > 0
                 ? "Hiện có {$remote} phiếu từ xa hoặc công tác đang chờ duyệt."
                 : 'Hiện không có phiếu từ xa hoặc công tác nào đang chờ duyệt.';
+        }
+        if (preg_match('/hôm nay/u', $q) && preg_match('/đi muộn|vắng|đi làm/u', $q)) {
+            $stmt = $db->prepare("SELECT SUM(status IN ('PRESENT', 'LATE', 'REMOTE')) AS present, SUM(status = 'LATE') AS late, SUM(status = 'ABSENT') AS absent FROM attendance_records WHERE work_date = :d");
+            $stmt->execute(['d' => date('Y-m-d')]);
+            $r = $stmt->fetch() ?: [];
+            return sprintf(
+                'Hôm nay có %d người đi làm (trong đó %d người đi muộn) và %d người vắng không phép. Số liệu đếm theo bản ghi chấm công hôm nay.',
+                (int) ($r['present'] ?? 0),
+                (int) ($r['late'] ?? 0),
+                (int) ($r['absent'] ?? 0)
+            );
         }
         if (preg_match('/bao nhiêu nhân viên|số nhân viên|tổng nhân viên|nhân viên đang làm/u', $q)) {
             $total = (int) $db->query("SELECT COUNT(*) FROM users WHERE status <> 'Đã thôi việc'")->fetchColumn();
@@ -405,6 +440,86 @@ Bạn có thể liên hệ trực tiếp với một trong các bạn này hoặ
             self::monthLabel($month),
             (int) ($r['remote_days'] ?? 0),
             (int) ($r['trip_days'] ?? 0)
+        );
+    }
+
+    /** Số buổi đi muộn trong tháng của chính người hỏi. */
+    private static function late(PDO $db, int $userId, string $month): string
+    {
+        $stmt = $db->prepare("SELECT COUNT(*) FROM attendance_records WHERE user_id = :u AND status = 'LATE' AND DATE_FORMAT(work_date, '%Y-%m') = :m");
+        $stmt->execute(['u' => $userId, 'm' => $month]);
+        $n = (int) $stmt->fetchColumn();
+        return $n === 0
+            ? 'Tháng ' . self::monthLabel($month) . ' bạn không đi muộn buổi nào. Giờ vào sau 08:30 được tính là đi muộn.'
+            : sprintf('Tháng %s bạn đi muộn %d buổi. Giờ vào sau 08:30 được tính là đi muộn; sau 09:30 thì ngày đó không được tính công.', self::monthLabel($month), $n);
+    }
+
+    /** Trạng thái chấm công hôm nay của chính người hỏi. */
+    private static function today(PDO $db, int $userId): string
+    {
+        $stmt = $db->prepare('SELECT check_in, check_out, status FROM attendance_records WHERE user_id = :u AND work_date = :d');
+        $stmt->execute(['u' => $userId, 'd' => date('Y-m-d')]);
+        $r = $stmt->fetch();
+        if (!$r) {
+            return 'Hôm nay bạn chưa có bản ghi chấm công vào. Chấm công khuôn mặt tại văn phòng, hoặc chấm bằng OTP nếu hôm nay làm từ xa hoặc công tác đã được duyệt.';
+        }
+        if ($r['status'] === 'LEAVE') {
+            return 'Hôm nay bạn có đơn nghỉ phép đã duyệt, không cần chấm công.';
+        }
+        $in = substr((string) $r['check_in'], 0, 5);
+        $out = $r['check_out'] ? substr((string) $r['check_out'], 0, 5) : null;
+        $text = $in !== '' ? "Hôm nay bạn đã chấm vào lúc {$in}" : 'Hôm nay bạn có bản ghi chấm công';
+        $text .= $out !== null ? ", chấm ra lúc {$out}." : ', chưa chấm ra.';
+        if ($r['status'] === 'LATE') {
+            $text .= ' Lần vào này được ghi là đi muộn.';
+        }
+        return $text;
+    }
+
+    /**
+     * Báo cáo công việc tuần này của chính người hỏi: chỉ bắt buộc khi tuần có ngày làm từ xa đã duyệt
+     * (cùng quy tắc với FR-07.13).
+     */
+    private static function report(PDO $db, int $userId): string
+    {
+        $monday = date('Y-m-d', strtotime('monday this week'));
+        $sunday = date('Y-m-d', strtotime($monday . ' +6 days'));
+        $label = date('d/m', strtotime($monday)) . ' đến ' . date('d/m', strtotime($sunday));
+
+        $stmt = $db->prepare("SELECT COUNT(*) FROM attendance_records WHERE user_id = :u AND status = 'REMOTE' AND work_date BETWEEN :s AND :e");
+        $stmt->execute(['u' => $userId, 's' => $monday, 'e' => $sunday]);
+        $remoteDays = (int) $stmt->fetchColumn();
+
+        $stmt = $db->prepare('SELECT submitted_at FROM weekly_work_reports WHERE user_id = :u AND week_start = :w');
+        $stmt->execute(['u' => $userId, 'w' => $monday]);
+        $submitted = $stmt->fetchColumn();
+
+        if ($remoteDays === 0) {
+            return "Tuần {$label} bạn không có ngày làm từ xa đã duyệt, nên không bắt buộc nộp báo cáo tuần.";
+        }
+        return $submitted
+            ? "Bạn đã nộp báo cáo công việc tuần {$label}."
+            : "Bạn chưa nộp báo cáo công việc tuần {$label}, dù tuần này có {$remoteDays} ngày làm từ xa. Hãy nộp trong mục báo cáo tuần.";
+    }
+
+    /** Khoản bảo hiểm bị trừ trong kỳ lương đã chi gần nhất của chính người hỏi. */
+    private static function insurance(PDO $db, int $userId): string
+    {
+        $stmt = $db->prepare(
+            "SELECT pp.month_year, pi.social_insurance
+             FROM payroll_items pi JOIN payroll_periods pp ON pp.id = pi.period_id
+             WHERE pi.user_id = :u AND pp.status = 'PAID'
+             ORDER BY pp.month_year DESC LIMIT 1"
+        );
+        $stmt->execute(['u' => $userId]);
+        $r = $stmt->fetch();
+        if (!$r) {
+            return 'Hiện chưa có kỳ lương đã chi trả nên chưa có khoản bảo hiểm nào để xem. Số tạm tính theo hợp đồng nằm ở mục Tổng quan.';
+        }
+        return sprintf(
+            'Kỳ lương %s, khoản bảo hiểm (BHXH, BHYT, BHTN) bị trừ vào lương của bạn là %s đồng.',
+            self::monthLabel($r['month_year']),
+            number_format((float) $r['social_insurance'], 0, ',', '.')
         );
     }
 

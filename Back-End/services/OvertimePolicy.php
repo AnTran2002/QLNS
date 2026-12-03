@@ -77,6 +77,31 @@ final class OvertimePolicy
     }
 
     /** Giới hạn OT mỗi tháng theo phút (40 giờ). */
+    /** Sai số cho phép giữa giờ ra thực tế và giờ kết thúc khung OT trên phiếu (phút). */
+    public const CHECKOUT_TOLERANCE_MINUTES = 10;
+
+    /**
+     * Phiếu chỉ tạo được sau khi giờ kết thúc khung OT đã qua (tính đến giây, theo giờ thực tế).
+     * $endAt: "Y-m-d HH:MM:SS" của giờ kết thúc phiếu; $now: "Y-m-d HH:MM:SS".
+     */
+    public static function windowHasEnded(string $endAt, string $now): bool
+    {
+        return strtotime($endAt) <= strtotime($now);
+    }
+
+    /**
+     * Giờ ra thực tế khớp khung OT: không sớm hơn giờ kết thúc phiếu quá CHECKOUT_TOLERANCE_MINUTES.
+     * Ra muộn hơn vẫn hợp lệ (phiếu chỉ tính tới giờ kết thúc phiếu, tối đa theo giờ ra thật).
+     * Ví dụ: phiếu 17:30–19:00 hợp lệ với giờ ra 18:50 hoặc 19:10; không hợp lệ với giờ ra 17:35.
+     */
+    public static function checkoutMatchesWindow(string $checkOut, string $windowEnd): bool
+    {
+        // Tính theo giây để sai số 10 phút chính xác tuyệt đối (ví dụ 18:50:00 đúng, 18:49:59 không).
+        $out = strtotime('1970-01-01 ' . $checkOut);
+        $end = strtotime('1970-01-01 ' . $windowEnd);
+        return $out >= $end - self::CHECKOUT_TOLERANCE_MINUTES * 60;
+    }
+
     public const MONTHLY_LIMIT_MINUTES = 2400;
 
     /** Thứ Hai đến thứ Sáu (quy tắc OT theo ca chỉ áp dụng cho ngày này). */

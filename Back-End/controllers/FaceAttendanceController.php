@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../services/AttendancePunchPolicy.php';
 require_once __DIR__ . '/../models/FaceAttendanceModel.php';
+require_once __DIR__ . '/../models/UserModel.php';
 
 /**
  * Chấm công vào/ra tại văn phòng: IP văn phòng + đăng nhập + khuôn mặt.
@@ -102,11 +103,18 @@ class FaceAttendanceController
         }
         $userId = (int) $_SESSION['user_id'];
         $model = new FaceAttendanceModel();
-        // Đăng ký lại: chỉ được thay hồ sơ bằng chính khuôn mặt đã đăng ký trước đó.
+        // Đăng ký lại: phải nhập đúng mật khẩu (để người khác đang đăng nhập trên máy không đổi được hồ sơ),
+        // và chỉ được thay hồ sơ bằng chính khuôn mặt đã đăng ký trước đó với ngưỡng chặt hơn.
         $existing = $model->enrolledDescriptor($userId);
         if ($existing !== null) {
+            $hash = (new UserModel())->getPasswordHash($userId);
+            if ($hash === null || !password_verify((string) ($input['current_password'] ?? ''), $hash)) {
+                return json_response(401, ['code' => 'PASSWORD_REQUIRED'], 'Đăng ký lại khuôn mặt cần nhập đúng mật khẩu hiện tại.');
+            }
             $distance = AttendancePunchPolicy::faceDistance(array_map('floatval', $descriptor), $existing);
-            if (!AttendancePunchPolicy::faceMatches($distance)) {
+            // Ghi khoảng cách cùng người (đăng ký lại) để hiệu chỉnh ngưỡng; không ghi đặc trưng hay ảnh.
+            error_log(sprintf('[Face] đăng ký lại của user %d, khoảng cách với hồ sơ cũ %.4f', $userId, (float) $distance));
+            if (!AttendancePunchPolicy::faceMatches($distance, AttendancePunchPolicy::RE_ENROLL_THRESHOLD)) {
                 return json_response(403, ['code' => 'FACE_MISMATCH'], 'Khuôn mặt không khớp với hồ sơ đã đăng ký. Chỉ đăng ký lại được bằng chính khuôn mặt của bạn; nếu thay đổi lớn (ví dụ đổi kiểu tóc, đeo kính), liên hệ HR để đặt lại hồ sơ.');
             }
         }

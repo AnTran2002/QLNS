@@ -117,6 +117,8 @@ class PayrollInputs extends BaseModel
             'prior_adjustment' => max(0.0, (float) ($this->adjustments[$userId] ?? 0)),
             'recovery' => max(0.0, -(float) ($this->adjustments[$userId] ?? 0)),
             'ot_hours' => $otHours,
+            'late_hours' => (float) ($att['late_hours'] ?? 0),
+            'late_days' => array_values($att['late_days'] ?? []),
             'holiday_work_hours' => $workedHolidayDays * PayrollConfig::STANDARD_HOURS_PER_DAY,
             'ot_weekend_hours' => $otWeekend,
             'ot_holiday_hours' => $otHoliday,
@@ -226,8 +228,20 @@ class PayrollInputs extends BaseModel
             // PRESENT/LATE không có giờ chấm nào là nghỉ không phép (AttendanceDayPolicy).
             $status = AttendanceDayPolicy::effectiveStatus($r['status'], $r['check_in'], $r['check_out']);
             $this->recordDates[$uid][$date] = true;
-            if (in_array($status, ['PRESENT', 'LATE', 'REMOTE', 'BUSINESS_TRIP'], true)) {
+            // Chỉ tính ngày công khi đã hoàn thành chấm vào và chấm ra (công tác tính đủ 8 giờ theo quy định).
+            if (AttendanceDayPolicy::countsAsWorked($r['status'], $r['check_in'], $r['check_out'])) {
                 $a['worked']++;
+                // Đi muộn (LATE) đã hoàn thành ngày công: trừ giờ lương theo số phút muộn.
+                if ($r['status'] === 'LATE') {
+                    $hours = AttendanceDayPolicy::lateDeductionHours((string) $r['check_in']);
+                    $a['late_hours'] = ($a['late_hours'] ?? 0) + $hours;
+                    $a['late_days'][] = [
+                        'date' => $r['work_date'],
+                        'check_in' => substr((string) $r['check_in'], 0, 5),
+                        'minutes' => (int) ceil((strtotime('1970-01-01 ' . $r['check_in']) - strtotime('1970-01-01 08:30:00')) / 60),
+                        'hours' => $hours,
+                    ];
+                }
                 if ($isHoliday) {
                     $a['worked_holiday_dates'][$date] = true;
                 }

@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { averageDescriptors, DESCRIPTOR_SIZE, formatClock, isValidCidr } from "@/lib/faceAttendance";
+import { averageDescriptors, DESCRIPTOR_SIZE, formatClock, hasMotion, isValidCidr } from "@/lib/faceAttendance";
+
+describe("hasMotion: chuyển động của khung mặt", () => {
+  it("đưa mặt lại gần (khung to lên ít nhất 25%) là có chuyển động", () => {
+    expect(hasMotion([{ w: 100, cx: 200 }, { w: 130, cx: 200 }])).toBe(true);
+  });
+
+  it("đưa mặt ra xa (khung nhỏ đi ít nhất 25%) là có chuyển động", () => {
+    expect(hasMotion([{ w: 100, cx: 200 }, { w: 70, cx: 200 }])).toBe(true);
+  });
+
+  it("nghiêng đầu, tâm mặt dịch ngang ít nhất 25% chiều rộng là có chuyển động", () => {
+    expect(hasMotion([{ w: 100, cx: 200 }, { w: 100, cx: 230 }])).toBe(true);
+  });
+
+  it("ảnh tĩnh (khung không đổi) không được tính là chuyển động", () => {
+    expect(hasMotion([{ w: 100, cx: 200 }, { w: 101, cx: 201 }, { w: 99, cx: 199 }])).toBe(false);
+  });
+
+  it("chuyển động nhỏ dưới ngưỡng không được tính", () => {
+    expect(hasMotion([{ w: 100, cx: 200 }, { w: 110, cx: 210 }])).toBe(false);
+  });
+
+  it("ít hơn hai mẫu hoặc không có khung mặt thì chưa đủ", () => {
+    expect(hasMotion([{ w: 100, cx: 200 }])).toBe(false);
+    expect(hasMotion([])).toBe(false);
+  });
+});
 
 describe("averageDescriptors", () => {
   it("lấy trung bình từng chiều của các mẫu", () => {

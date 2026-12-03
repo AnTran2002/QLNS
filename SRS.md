@@ -171,6 +171,14 @@ Người dùng có thể đăng xuất; thao tác xoá dữ liệu session và c
 
 Người chưa đăng nhập truy cập trang bảo vệ sẽ được chuyển về `/login`.
 
+### FR-01.7 Đổi mật khẩu
+
+- Mọi tài khoản đã đăng nhập đổi được mật khẩu của chính mình tại `/doi-mat-khau`, hoặc mục "Đổi mật khẩu" trong menu tài khoản.
+- Phải nhập đúng mật khẩu hiện tại (HTTP 401 nếu sai). API `POST ?action=auth/change-password` nhận `current_password` và `new_password`.
+- Mật khẩu mới tối thiểu 8 ký tự, gồm cả chữ và số, khác mật khẩu cũ, và không được là mật khẩu mặc định `123456` (HTTP 422 nếu vi phạm).
+- Tài khoản đang dùng mật khẩu tạm do Nhân sự cấp phải đổi mật khẩu trước khi vào khu vực nào khác. Màn hình đổi mật khẩu bắt buộc khi đó chỉ có đổi mật khẩu hoặc đăng xuất.
+- Chưa có chức năng quên mật khẩu và Nhân sự chưa đặt lại mật khẩu cho nhân viên.
+
 ---
 
 ## FR-02: Phân quyền truy cập
@@ -225,7 +233,7 @@ HR tạo nhân viên với tối thiểu các thông tin:
 
 ### FR-03.4
 
-Mỗi tài khoản mới được tạo khi duyệt hợp đồng nhận một mật khẩu tạm ngẫu nhiên 12 ký tự (chỉ hiển thị một lần khi duyệt), không còn mật khẩu cố định. Tài khoản này bị buộc đổi mật khẩu ở lần đăng nhập đầu (xem FR-18.1).
+Mỗi tài khoản mới được tạo khi duyệt hợp đồng nhận mật khẩu ban đầu `123456` (hằng `PasswordPolicy::INITIAL_PASSWORD`). Tài khoản này bị buộc đổi mật khẩu ở lần đăng nhập đầu (xem FR-18.1). Mật khẩu ban đầu giống nhau cho mọi tài khoản mới nên phải đổi ngay.
 
 ### FR-03.5
 
@@ -365,7 +373,7 @@ ACCOUNTANT xem danh sách nhân viên cùng dữ liệu công/OT của một k�
 
 ### FR-07.2
 
-Ngày công được hệ thống tổng hợp từ các bản ghi chấm công theo ngày có trạng thái `PRESENT`, `LATE` hoặc `REMOTE`. ACCOUNTANT chỉ nhập giờ OT trên lưới hoặc qua file Excel; ngày công không thể chỉnh sửa thủ công.
+Ngày công được hệ thống tổng hợp từ các bản ghi chấm công theo ngày có trạng thái `PRESENT`, `LATE` hoặc `REMOTE` và đã hoàn thành đủ giờ vào và giờ ra (công tác tính đủ ngày công theo quy định 8 giờ). Đi muộn (`LATE`, chấm vào từ 08:31 đến 09:30) bị trừ lương theo phút: từ 1 đến 30 phút trừ 0,5 giờ lương; từ 31 đến 60 phút trừ 1 giờ lương (lương giờ = lương chính chia số ngày công chuẩn, rồi chia 8). Ngày vẫn được tính 1 công; khoản trừ hiển thị riêng trong phiếu lương. ACCOUNTANT không nhập giờ OT thủ công, kể cả trên lưới hoặc qua file Excel. Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt (FR-07.10); ngày công không thể chỉnh sửa thủ công.
 
 ### FR-07.3
 
@@ -397,7 +405,9 @@ Mọi thao tác tạo/cập nhật dữ liệu OT hoặc tính lại lương ph�
 
 ---
 
-## FR-08: Nhập OT từ Excel
+## FR-08: Nhập OT từ Excel (đã bỏ)
+
+Không còn dùng. Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt (FR-07.10). File Excel có giờ OT lớn hơn 0 bị từ chối với HTTP 422. Các mục dưới đây giữ lại để tham chiếu lịch sử.
 
 ### FR-08.1
 
@@ -892,12 +902,12 @@ Tài khoản có trạng thái "Đã thôi việc" không đăng nhập được
 
 ### FR-07.12 Hạn tạo phiếu và phiếu ngoại lệ
 
-Nhân viên chỉ tạo được phiếu làm thêm trong 7 ngày kể từ ngày làm thêm (`OvertimePolicy::REQUEST_DEADLINE_DAYS`, quy định nội bộ cần công ty xác nhận). Quá hạn thì HR mở phiếu ngoại lệ (`overtime/late`) kèm lý do quá hạn; người tạo phiếu ngoại lệ không được tự duyệt. Không tạo phiếu cho kỳ lương đã khoá, và không duyệt phiếu thuộc kỳ đã khoá. Tổng giờ OT (phiếu đang chờ và đã duyệt) trong tháng không vượt 40 giờ. Một script nhắc hạn (`database/overtime_deadline_reminder.php`) gửi thông báo cho nhân viên còn 1 ngày để tạo phiếu, chạy hằng ngày bằng bộ lập lịch của hệ điều hành.
+Phiếu làm thêm chỉ tạo được khi đã làm xong khung giờ OT: giờ kết thúc phiếu phải đã qua (tính đến giây theo giờ thực tế). Không tạo phiếu trước giờ kết thúc, kể cả trong ngày. Phiếu cũng phải khớp giờ ra thực tế: ngày đó phải có giờ ra, và giờ ra không sớm hơn giờ kết thúc phiếu quá 10 phút (ví dụ phiếu 17:30–19:00 hợp lệ với giờ ra 18:50 hoặc 19:10, không hợp lệ với giờ ra 17:35). Khi giờ ra muộn hơn, phiếu vẫn chỉ tính tới giờ kết thúc phiếu. Phiếu chỉ tạo được cho ngày đã làm việc **tại văn phòng** (chấm công `PRESENT` hoặc `LATE`). Ngày làm từ xa (`REMOTE`), công tác (`BUSINESS_TRIP`), nghỉ phép hoặc vắng không được tạo phiếu OT, kể cả phiếu ngoại lệ của HR (HTTP 422). Nhân viên chỉ tạo được phiếu làm thêm trong 7 ngày kể từ ngày làm thêm (`OvertimePolicy::REQUEST_DEADLINE_DAYS`, quy định nội bộ cần công ty xác nhận). Quá hạn thì HR mở phiếu ngoại lệ (`overtime/late`) kèm lý do quá hạn; người tạo phiếu ngoại lệ không được tự duyệt. Không tạo phiếu cho kỳ lương đã khoá, và không duyệt phiếu thuộc kỳ đã khoá. Tổng giờ OT (phiếu đang chờ và đã duyệt) trong tháng không vượt 40 giờ. Một script nhắc hạn (`database/overtime_deadline_reminder.php`) gửi thông báo cho nhân viên còn 1 ngày để tạo phiếu, chạy hằng ngày bằng bộ lập lịch của hệ điều hành.
 
 ### FR-07.13 Làm việc từ xa và công tác
 
-- **Làm việc từ xa (REMOTE):** tối đa 4 ngày làm việc mỗi tháng (tính cả phiếu chờ duyệt), phiếu nằm trong một tháng. Khi HR duyệt, các ngày được ghi trạng thái `REMOTE` và tính là ngày công.
-- **Công tác (BUSINESS_TRIP):** mỗi ngày làm việc trong phiếu được tính đủ ngày công, tối đa 31 ngày làm việc mỗi phiếu. Khi HR duyệt, các ngày được ghi `BUSINESS_TRIP`.
+- **Làm việc từ xa (REMOTE):** tối đa 4 ngày làm việc mỗi tháng (tính cả phiếu chờ duyệt), phiếu nằm trong một tháng. Khi HR duyệt, các ngày được ghi trạng thái `REMOTE` và tính là ngày công. Giờ làm của ngày từ xa khớp thực tế: chưa chấm ra thì 0 giờ, và giờ làm chỉ được tính khi có giờ vào/ra thật (OTP chấm ra). Ngày công không phụ thuộc vào số giờ này.
+- **Công tác (BUSINESS_TRIP):** mỗi ngày làm việc trong phiếu được tính đủ ngày công, tối đa 31 ngày làm việc mỗi phiếu. Khi HR duyệt, các ngày được ghi `BUSINESS_TRIP` với 8 giờ làm mặc định, không có giờ vào/ra.
 - Phiếu phải được tạo trước ngày bắt đầu. HR duyệt; người tạo không tự duyệt. Duyệt không ghi đè ngày đã có giờ vào/ra thật (báo lỗi để HR xử lý).
 - **HR làm đơn:** phiếu của HR phải do HR khác duyệt. Hệ thống chặn HR tự duyệt (HTTP 403, `SELF_REVIEW`); trên trang duyệt, phiếu của chính người đăng nhập chỉ hiện ghi chú "Phiếu của bạn, cần HR khác duyệt". Hiện có hai tài khoản HR (NV001, NV008); nếu chỉ còn một HR thì phiếu của người đó chưa có người duyệt, cần bổ sung người duyệt (chưa triển khai).
 - Hai trạng thái này không tạo OT: OT vẫn chỉ đến từ phiếu làm thêm đã duyệt.
@@ -971,6 +981,13 @@ Bản demo có sẵn hai dòng `127.0.0.1/32` và `::1/128` để mô phỏng b�
 - **Tìm tài liệu theo nghĩa:** mỗi mục tài liệu có embedding (`gemini-embedding-001`), lưu trong `Back-End/storage/policy_index.json`. Chỉ mục được xây bằng `php Back-End/database/build_policy_index.php`, cần chạy lại khi tài liệu thay đổi. Nếu không có chỉ mục hoặc embedding lỗi, hệ thống dùng tìm theo từ khoá. Mục có độ tương đồng dưới 0,62 không được đưa vào.
 - **Tốc độ:** câu hỏi cá nhân nhận diện bằng từ khoá không gọi AI. Câu hỏi chính sách dùng tối đa hai lượt gọi AI (tìm tài liệu theo nghĩa, và một lượt vừa phân loại vừa trả lời). Lỗi tạm thời (429, 503) được thử lại tối đa ba lần. Câu hỏi của người dùng hiện ngay trong đoạn chat trước khi có trạng thái suy nghĩ.
 - **Hiểu ý định câu hỏi cá nhân:** Gemini chỉ phân loại câu hỏi và tháng được nêu (nhận câu hỏi, không nhận dữ liệu của ai). Tháng nêu rõ trong câu hỏi luôn được ưu tiên. Nếu Gemini lỗi, dùng bộ phân loại theo từ khoá.
+- **Soạn đơn nghỉ phép trong chat:** câu như "xin nghỉ phép thứ hai tuần sau" tạo một thẻ nháp, không tự gửi đơn. Gemini chỉ nhận câu nói của người dùng và ngày hôm nay, rồi tách loại nghỉ (phép năm, ốm đau, không lương) và ngày bắt đầu, kết thúc. Máy chủ kiểm tra theo `LeavePolicy` (ngày quá khứ, trùng ngày, quá 30 ngày làm việc, vượt quỹ phép năm) và trả thẻ có số ngày và số phép còn lại. Người dùng nhập lý do rồi bấm Gửi đơn; đơn đi qua API đơn nghỉ hiện có (`employee/leave`). Nghỉ việc riêng hưởng lương cần chọn sự kiện nên được hướng dẫn vào mục Nghỉ phép.
+- **Phản hồi 👍/👎:** mỗi câu trả lời của trợ lý có hai nút. `POST ?action=chat/feedback` với `message_id` và `rating` là `up`, `down` hoặc `null` (bỏ phản hồi). Chỉ ghi được vào tin nhắn của chính người dùng (404 nếu không phải). Lưu trong cột `sources` (JSON) của tin nhắn, không cần thêm bảng.
+- **Thông tin lưu cùng mỗi câu trả lời:** đường xử lý `route` (`smalltalk`, `action`, `template`, `ai`, `policy`) và ý định `intent`. Dùng để HR xem phản hồi theo nhóm.
+- **Báo cáo phản hồi cho HR:** `GET ?action=chat/feedback-report` chỉ HR xem (người khác HTTP 403). Trả về số 👍/👎 theo đường xử lý, các câu 👎 của đường AI và chính sách, và tình trạng chỉ mục tài liệu. Không có tên người hỏi, và câu hỏi về dữ liệu cá nhân không được đưa vào danh sách.
+- **Câu hỏi cá nhân bổ sung** (mẫu nội bộ, không gọi AI): số buổi đi muộn trong tháng; chấm công hôm nay đã vào, ra chưa; báo cáo công việc tuần này đã nộp chưa (chỉ bắt buộc khi tuần có ngày làm từ xa đã duyệt); khoản bảo hiểm bị trừ trong kỳ đã chi gần nhất.
+- **Số liệu HR theo hôm nay:** "hôm nay có bao nhiêu người đi muộn / vắng" chỉ HR xem, chỉ đếm số người, không có tên.
+- **Kiểm tra chỉ mục trước khi triển khai:** `php Back-End/database/build_policy_index.php --check` không gọi API. Thoát với mã 1 nếu chỉ mục cũ so với SRS, README hoặc quy tắc công khai. Khi đó chạy lại script không có `--check` để xây lại.
 - Các câu hỏi khác về chính sách được trả lời theo mục sau (Gemini).
 
 ### FR-21.1 Trợ lý chính sách (Gemini)
@@ -1005,7 +1022,7 @@ Bản demo có sẵn hai dòng `127.0.0.1/32` và `::1/128` để mô phỏng b�
 ### FR-20.3 Ghi chấm công
 
 - Chấm vào: ghi giờ vào, trạng thái giữ nguyên `REMOTE` hoặc `BUSINESS_TRIP`. Áp dụng hạn 09:30 như FR-19.3. Quá hạn thì ngày bị ghi `ABSENT`, không tính công, và không gửi mã.
-- Chấm ra: **không cần OTP**, chỉ cần đã chấm vào trong ngày. Ghi giờ ra. Giờ làm vẫn theo phiếu đã duyệt (8 giờ), không tính lại theo giờ chấm.
+- Chấm ra: **không cần OTP**, chỉ cần đã chấm vào trong ngày. Ghi giờ ra. Làm từ xa: giờ làm tính theo giờ vào/ra thật, trừ 1 giờ nghỉ trưa, tối đa 8 giờ. Công tác: giữ 8 giờ mặc định.
 - Mỗi lần chấm ghi một dòng `attendance_punches`: `method = OTP` khi chấm vào bằng mã, `method = REMOTE` khi chấm ra; kèm IP của máy gọi.
 - OTP **không** là điều kiện để ngày từ xa/công tác được tính công. Ngày được tính theo phiếu đã duyệt, OTP chỉ ghi lại thời điểm và nhật ký. Nếu muốn bắt buộc OTP mới được tính công thì cần đổi quy tắc này.
 
@@ -1254,7 +1271,7 @@ Luồng thay thế:
 
 1. ACCOUNTANT chọn kỳ lương.
 2. Hệ thống tải danh sách nhân viên.
-3. Hệ thống hiển thị ngày công từ chấm công theo ngày; ACCOUNTANT nhập OT trên grid hoặc tải file Excel.
+3. Hệ thống hiển thị ngày công từ chấm công theo ngày; ACCOUNTANT xem giờ OT đã duyệt từ phiếu làm thêm trên lưới; không nhập OT thủ công.
 4. Hệ thống xác thực dữ liệu.
 5. Hệ thống lưu dữ liệu.
 6. Hệ thống tính lại dòng lương trong cùng transaction.

@@ -163,6 +163,11 @@ final class ContractSchema
             'fields' => $out,
             'qualifications' => self::QUALIFICATIONS,
             'contract_types' => self::CONTRACT_TYPES,
+            // Nhãn tiếng Việt cho các trường enum lưu mã (ví dụ FIXED_TERM); giao diện hiển thị nhãn, không hiển thị mã.
+            'enum_labels' => [
+                'contract_type' => self::CONTRACT_TYPES,
+                'qualification' => self::QUALIFICATIONS,
+            ],
             'payment_methods' => self::PAYMENT_METHODS,
             'genders' => self::GENDERS,
         ];

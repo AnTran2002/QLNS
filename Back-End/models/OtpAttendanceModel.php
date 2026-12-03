@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/BaseModel.php';
 require_once __DIR__ . '/../services/OtpPolicy.php';
+require_once __DIR__ . '/../services/AttendancePunchPolicy.php';
 
 /** Mã OTP chấm vào làm từ xa/công tác và ghi chấm công (migration 027). */
 class OtpAttendanceModel extends BaseModel
@@ -49,11 +50,25 @@ class OtpAttendanceModel extends BaseModel
     /** Ghi giờ ra. Giờ làm vẫn theo phiếu đã duyệt (8 giờ), không đổi theo giờ chấm. */
     public function recordCheckOut(int $userId, string $date, string $time): bool
     {
-        $stmt = $this->db->prepare(
-            "UPDATE attendance_records SET check_out = :t
+        // Làm từ xa: giờ làm tính theo giờ vào/ra thật (trừ nghỉ trưa, tối đa 8 giờ).
+        // Công tác: giữ 8 giờ mặc định, chỉ ghi giờ ra.
+        $in = $this->db->prepare(
+            "SELECT status, check_in FROM attendance_records
              WHERE user_id = :u AND work_date = :d AND status IN ('REMOTE', 'BUSINESS_TRIP') AND check_in IS NOT NULL AND check_out IS NULL"
         );
-        $stmt->execute(['t' => $time, 'u' => $userId, 'd' => $date]);
+        $in->execute(['u' => $userId, 'd' => $date]);
+        $row = $in->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return false;
+        }
+        $hours = $row['status'] === 'REMOTE'
+            ? AttendancePunchPolicy::workHours(substr((string) $row['check_in'], 0, 8), $time)
+            : 8.0;
+        $stmt = $this->db->prepare(
+            "UPDATE attendance_records SET check_out = :t, work_hours = :h
+             WHERE user_id = :u AND work_date = :d AND status IN ('REMOTE', 'BUSINESS_TRIP') AND check_in IS NOT NULL AND check_out IS NULL"
+        );
+        $stmt->execute(['t' => $time, 'h' => $hours, 'u' => $userId, 'd' => $date]);
         return $stmt->rowCount() > 0;
     }
 

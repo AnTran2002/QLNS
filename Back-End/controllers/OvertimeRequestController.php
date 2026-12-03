@@ -65,6 +65,23 @@ class OvertimeRequestController
      */
     private function blockReason(OvertimeRequestModel $model, int $userId, string $date, string $start, string $end): ?array
     {
+        // Chỉ làm thêm giờ cho ngày đã làm việc tại văn phòng. Làm từ xa, công tác, nghỉ hoặc vắng thì không được tạo phiếu OT.
+        if (!in_array($model->attendanceStatusOnDay($userId, $date), ['PRESENT', 'LATE'], true)) {
+            return [422, 'Chỉ tạo phiếu làm thêm cho ngày đã làm việc tại văn phòng. Ngày làm từ xa, công tác, nghỉ phép hoặc không có chấm công tại văn phòng không được tạo phiếu OT.'];
+        }
+        // Phiếu chỉ tạo sau khi khung giờ đã làm xong (tính đến giây), không tạo trước hoặc khi đang làm.
+        $now = date('Y-m-d H:i:s');
+        if (!OvertimePolicy::windowHasEnded("{$date} {$end}", $now)) {
+            return [422, "Chỉ tạo phiếu sau khi đã làm xong khung giờ {$start}–{$end}. Hãy làm xong giờ làm thêm rồi tạo phiếu."];
+        }
+        // Giờ ra thực tế phải khớp khung phiếu (sai số tối đa 10 phút).
+        $checkOut = $model->checkOutOnDay($userId, $date);
+        if ($checkOut === null) {
+            return [422, 'Chưa có giờ ra trong ngày. Hãy chấm ra rồi tạo phiếu làm thêm.'];
+        }
+        if (!OvertimePolicy::checkoutMatchesWindow($checkOut, $end)) {
+            return [422, 'Giờ ra (' . substr($checkOut, 0, 5) . ') sớm hơn giờ kết thúc phiếu (' . $end . ') quá ' . OvertimePolicy::CHECKOUT_TOLERANCE_MINUTES . ' phút. Hãy tạo phiếu với khung giờ khớp giờ ra.'];
+        }
         if ($model->hasActiveRequestOnDay($userId, $date)) {
             return [409, 'Đã có phiếu làm thêm đang chờ duyệt hoặc đã duyệt cho ngày này'];
         }

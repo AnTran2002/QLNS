@@ -169,10 +169,9 @@ function PayrollHistoryDialog({ period, row, onClose }) {
   );
 }
 
-function AttendanceGrid({ period, rows }) {
+function AttendanceGrid({ period, rows, department, onDepartmentChange }) {
   const editable = period.status === "DRAFT";
   const [query, setQuery] = useState("");
-  const [department, setDepartment] = useState("all");
   const [filter, setFilter] = useState("all");
   const [historyRow, setHistoryRow] = useState(null);
 
@@ -210,7 +209,7 @@ function AttendanceGrid({ period, rows }) {
 
       <div className="flex flex-col gap-3 border-b border-border/70 px-4 py-3 sm:px-5 lg:flex-row lg:items-center">
         <SearchField value={query} onChange={setQuery} placeholder="Tìm tên, mã NV…" label="Tìm nhân viên" className="lg:w-64" />
-        <Select value={department} onValueChange={setDepartment}>
+        <Select value={department} onValueChange={onDepartmentChange}>
           <SelectTrigger size="sm" className="lg:w-48" aria-label="Lọc phòng ban">
             <SelectValue />
           </SelectTrigger>
@@ -354,18 +353,30 @@ export default function AttendancePage() {
   const rows = useMemo(() => attendanceQuery.data?.items ?? [], [attendanceQuery.data]);
   const livePeriod = attendanceQuery.data?.period ? { ...period, ...attendanceQuery.data.period } : period;
 
+  // Bộ lọc phòng ban dùng chung cho lưới và thẻ thống kê. Kỳ khác không có phòng ban đang chọn thì coi như "Tất cả".
+  const [department, setDepartment] = useState("all");
+  const activeDepartment = department === "all" || rows.some((r) => r.department === department) ? department : "all";
+
+  // Thẻ thống kê theo phòng ban đang chọn (cùng nguồn với lưới: số ngày công, OT, Gross/Net).
+  const scoped = useMemo(
+    () => (activeDepartment === "all" ? rows : rows.filter((r) => r.department === activeDepartment)),
+    [rows, activeDepartment],
+  );
+
   const stats = useMemo(() => {
-    const entered = rows.filter((r) => r.payroll_item_id);
+    const entered = scoped.filter((r) => r.payroll_item_id);
     return {
-      eligible: rows.filter((r) => r.base_salary !== null).length,
-      missing: rows.filter((r) => r.base_salary === null).length,
+      eligible: scoped.filter((r) => r.base_salary !== null).length,
+      missing: scoped.filter((r) => r.base_salary === null).length,
       entered: entered.length,
-      days: entered.reduce((s, r) => s + (r.actual_days || 0), 0),
-      ot: entered.reduce((s, r) => s + (r.ot_hours || 0), 0),
-      net: entered.reduce((s, r) => s + (r.net_salary || 0), 0),
-      gross: entered.reduce((s, r) => s + (r.gross_salary || 0), 0),
+      // Cùng nguồn với cột "Ngày công" và "Giờ OT" trong lưới (gồm cả nhân viên chưa có phiếu lương).
+      days: scoped.reduce((s, r) => s + (r.actual_days || 0), 0),
+      ot: scoped.reduce((s, r) => s + (r.ot_hours || 0), 0),
+      // Cùng số như cột Gross/Net trong lưới: phiếu đã lưu, hoặc số mô phỏng theo ngày công nếu chưa có phiếu.
+      net: scoped.reduce((s, r) => s + (r.payroll_item_id ? r.net_salary || 0 : r.sim_net_salary || 0), 0),
+      gross: scoped.reduce((s, r) => s + (r.payroll_item_id ? r.gross_salary || 0 : r.sim_gross_salary || 0), 0),
     };
-  }, [rows]);
+  }, [scoped]);
 
   const selectPeriod = (id) => {
     if (String(id) === String(period?.id)) return;
@@ -488,7 +499,7 @@ export default function AttendancePage() {
             ) : attendanceQuery.error ? (
               <ErrorState error={attendanceQuery.error} onRetry={() => attendanceQuery.refetch()} />
             ) : (
-              <AttendanceGrid key={period.id} period={livePeriod} rows={rows} />
+              <AttendanceGrid key={period.id} period={livePeriod} rows={rows} department={activeDepartment} onDepartmentChange={setDepartment} />
             )}
           </Reveal>
         </>

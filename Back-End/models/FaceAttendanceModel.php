@@ -15,7 +15,10 @@ class FaceAttendanceModel extends BaseModel
         $stmt->execute(['u' => $excludeUserId]);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $other = json_decode((string) $row['descriptor'], true);
-            if (AttendancePunchPolicy::faceMatches(AttendancePunchPolicy::faceDistance($descriptor, $other))) {
+            $distance = AttendancePunchPolicy::faceDistance($descriptor, $other);
+            if (AttendancePunchPolicy::faceMatches($distance)) {
+                // Ghi để kiểm tra nhận nhầm: khoảng cách thực tế tới hồ sơ của tài khoản đã trùng (không ghi ảnh hay đặc trưng).
+                error_log(sprintf('[Face] đăng ký của user %d trùng user %d, khoảng cách %.4f', $excludeUserId, (int) $row['user_id'], (float) $distance));
                 return (int) $row['user_id'];
             }
         }

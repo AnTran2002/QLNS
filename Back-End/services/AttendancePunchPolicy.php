@@ -8,7 +8,13 @@
  */
 final class AttendancePunchPolicy
 {
-    public const FACE_THRESHOLD = 0.6;
+    /**
+     * Ngưỡng khoảng cách (chấm vào/ra và kiểm tra trùng). Đo trên camera laptop với mô hình 68 điểm:
+     * cùng người 0,11–0,16 (3 lần), người khác 0,49. Đặt 0,3 ở giữa hai nhóm. Cần kiểm chứng thêm với nhiều người.
+     */
+    public const FACE_THRESHOLD = 0.3;
+    /** Ngưỡng khi đăng ký lại (cùng người): cùng ngưỡng với chấm công. */
+    public const RE_ENROLL_THRESHOLD = 0.3;
     public const DESCRIPTOR_SIZE = 128;
     public const SHIFT_START = '08:30';
     public const SHIFT_END = '17:30';
@@ -67,9 +73,9 @@ final class AttendancePunchPolicy
         return sqrt($sum);
     }
 
-    public static function faceMatches(?float $distance): bool
+    public static function faceMatches(?float $distance, float $threshold = self::FACE_THRESHOLD): bool
     {
-        return $distance !== null && $distance < self::FACE_THRESHOLD;
+        return $distance !== null && $distance < $threshold;
     }
 
     /** Trạng thái đi làm theo giờ vào: LATE nếu vào sau 08:30 (và không quá 09:30). */

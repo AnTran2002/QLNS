@@ -106,11 +106,14 @@ class WorkLocationRequestModel extends BaseModel
     public function markAttendance(int $userId, array $dates, string $type, string $note): void
     {
         $status = $type === 'REMOTE' ? 'REMOTE' : 'BUSINESS_TRIP';
+        // Giờ làm khớp thực tế: làm từ xa chưa có giờ ra thì 0 giờ, tính giờ khi chấm ra (OTP).
+        // Công tác mặc định 8 giờ theo quy tắc. Ngày công (đếm theo trạng thái) không đổi.
+        $hours = $type === 'REMOTE' ? 0 : 8;
         $check = $this->db->prepare('SELECT status, check_in FROM attendance_records WHERE user_id = :u AND work_date = :d FOR UPDATE');
         $upsert = $this->db->prepare(
             "INSERT INTO attendance_records (user_id, work_date, check_in, check_out, status, work_hours, ot_hours, note)
-             VALUES (:u, :d, NULL, NULL, :status, 8, 0, :note)
-             ON DUPLICATE KEY UPDATE check_in = NULL, check_out = NULL, status = VALUES(status), work_hours = 8, ot_hours = 0, note = VALUES(note)"
+             VALUES (:u, :d, NULL, NULL, :status, :hours, 0, :note)
+             ON DUPLICATE KEY UPDATE check_in = NULL, check_out = NULL, status = VALUES(status), work_hours = VALUES(work_hours), ot_hours = 0, note = VALUES(note)"
         );
         foreach ($dates as $d) {
             $check->execute(['u' => $userId, 'd' => $d]);
@@ -118,7 +121,7 @@ class WorkLocationRequestModel extends BaseModel
             if ($row && $row['check_in'] !== null) {
                 throw new RuntimeException("Ngày {$d} đã có giờ vào/ra thật, không ghi đè được");
             }
-            $upsert->execute(['u' => $userId, 'd' => $d, 'status' => $status, 'note' => $note]);
+            $upsert->execute(['u' => $userId, 'd' => $d, 'status' => $status, 'hours' => $hours, 'note' => $note]);
         }
     }
 }

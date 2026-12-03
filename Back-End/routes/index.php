@@ -177,6 +177,8 @@ match ($action) {
     'chat/conversations'                => (new ChatController)->conversations(),
     'chat/messages'                     => (new ChatController)->messages(),
     'chat/delete'                       => (new ChatController)->delete(),
+    'chat/feedback'                     => (new ChatController)->feedback(),
+    'chat/feedback-report'              => (new ChatController)->feedbackReport(),
     'office/networks'                   => (new FaceAttendanceController)->offices(),
     'payroll/payslip' => (new PayrollController)->payslip(),
     'payroll/payslip/download' => (new PayrollController)->downloadPayslip(),

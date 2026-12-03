@@ -52,6 +52,24 @@ class OvertimeRequestModel extends BaseModel
         return (int) $stmt->fetchColumn();
     }
 
+    /** Giờ ra thực tế của nhân viên trong ngày ("HH:MM:SS"), hoặc null nếu chưa chấm ra. */
+    public function checkOutOnDay(int $userId, string $date): ?string
+    {
+        $stmt = $this->db->prepare('SELECT check_out FROM attendance_records WHERE user_id = :user AND work_date = :d LIMIT 1');
+        $stmt->execute(['user' => $userId, 'd' => $date]);
+        $out = $stmt->fetchColumn();
+        return $out === false || $out === null ? null : (string) $out;
+    }
+
+    /** Trạng thái chấm công của nhân viên trong ngày (PRESENT, LATE, REMOTE, BUSINESS_TRIP, LEAVE, ABSENT), hoặc null nếu chưa có. */
+    public function attendanceStatusOnDay(int $userId, string $date): ?string
+    {
+        $stmt = $this->db->prepare('SELECT status FROM attendance_records WHERE user_id = :user AND work_date = :d LIMIT 1');
+        $stmt->execute(['user' => $userId, 'd' => $date]);
+        $status = $stmt->fetchColumn();
+        return $status === false ? null : (string) $status;
+    }
+
     /** Đã có phiếu đang chờ hoặc đã duyệt cho ngày này (mỗi nhân viên một phiếu hiệu lực mỗi ngày). */
     public function hasActiveRequestOnDay(int $userId, string $date): bool
     {

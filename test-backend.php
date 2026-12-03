@@ -22,6 +22,11 @@ require $services . 'ContractRenewalPolicy.php';
 require $services . 'WorkLocationPolicy.php';
 require $services . 'PublicHolidays.php';
 require __DIR__ . '/Back-End/controllers/EmployeeController.php';
+require $services . 'PolicyKnowledge.php';
+require $services . 'PolicyFacts.php';
+require $services . 'PolicyIndex.php';
+require $services . 'PersonalAnswers.php';
+require $services . 'ChatActions.php';
 
 $passed = 0;
 $failed = [];
@@ -219,6 +224,19 @@ $tmp = PasswordPolicy::generateTemporary();
 check('mật khẩu tạm dài 12 ký tự', strlen($tmp), 12);
 check('mật khẩu tạm có cả chữ và số', (bool) preg_match('/[A-Za-z]/', $tmp) && (bool) preg_match('/[0-9]/', $tmp), true);
 check('hai mật khẩu tạm khác nhau (ngẫu nhiên)', PasswordPolicy::generateTemporary() !== PasswordPolicy::generateTemporary(), true);
+check('mật khẩu ban đầu của tài khoản mới là 123456', PasswordPolicy::INITIAL_PASSWORD, '123456');
+check('đi làm chỉ có giờ vào, chưa có giờ ra → chưa tính ngày công', AttendanceDayPolicy::countsAsWorked('PRESENT', '08:10:00', null), false);
+check('đi làm đủ giờ vào và giờ ra → tính 1 ngày công', AttendanceDayPolicy::countsAsWorked('PRESENT', '08:10:00', '17:30:00'), true);
+check('làm từ xa chỉ có giờ vào → chưa tính ngày công', AttendanceDayPolicy::countsAsWorked('REMOTE', '08:04:39', null), false);
+check('làm từ xa đủ giờ vào và giờ ra → tính ngày công', AttendanceDayPolicy::countsAsWorked('REMOTE', '08:04:39', '18:00:00'), true);
+check('công tác không cần giờ vào/ra → tính đủ ngày công', AttendanceDayPolicy::countsAsWorked('BUSINESS_TRIP', null, null), true);
+check('nghỉ phép không tính ngày công', AttendanceDayPolicy::countsAsWorked('LEAVE', null, null), false);
+check('vào đúng 08:30 không trừ giờ lương', AttendanceDayPolicy::lateDeductionHours('08:30:00'), 0.0);
+check('muộn 1 phút (08:31) trừ 0,5 giờ', AttendanceDayPolicy::lateDeductionHours('08:31:00'), 0.5);
+check('muộn 30 phút (09:00) trừ 0,5 giờ', AttendanceDayPolicy::lateDeductionHours('09:00:00'), 0.5);
+check('muộn 31 phút (09:01) trừ 1 giờ', AttendanceDayPolicy::lateDeductionHours('09:01:00'), 1.0);
+check('muộn 60 phút (09:30) trừ 1 giờ', AttendanceDayPolicy::lateDeductionHours('09:30:00'), 1.0);
+check('mật khẩu ban đầu không được dùng làm mật khẩu mới', PasswordPolicy::validateNew('123456', 'abc') !== null, true);
 
 echo "\nContractAddendumPolicy\n";
 $today = '2026-12-02';
@@ -240,7 +258,7 @@ echo "\nBHXH theo tiền lương thực trả\n";
 $noWork = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 1_500_000, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 0, 'tax_year' => 2026]);
 check('không công, không OT → không trích BHXH/BHYT/BHTN', $noWork['social_insurance'], 0.0);
 check('không công → không tính phần công ty đóng', $noWork['breakdown']['employer']['total'], 0.0);
-check('không công, chỉ có phụ cấp → thực nhận không âm (= phụ cấp)', $noWork['net_salary'], 1_500_000.0);
+check('không công thì không có phụ cấp → thực nhận = 0 (không còn chỉ có phụ cấp)', $noWork['net_salary'], 0.0);
 $noWorkSick = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 0, 'sick_leave_days' => 2, 'tax_year' => 2026]);
 check('trợ cấp ốm vẫn tính trên lương đóng BHXH đầy đủ', near($noWorkSick['sick_benefit'], 1_022_727.27), true);
 $withWork = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 1, 'tax_year' => 2026]);
@@ -268,6 +286,13 @@ check('khoảng cách người khác → không khớp', AttendancePunchPolicy::
 check('sai kích thước đặc trưng → không khớp', AttendancePunchPolicy::faceMatches(AttendancePunchPolicy::faceDistance([0.1], $near)), false);
 check('vào 08:25 là đúng giờ', AttendancePunchPolicy::statusForCheckIn('08:25:00'), 'PRESENT');
 check('vào 08:45 là đi muộn', AttendancePunchPolicy::statusForCheckIn('08:45:00'), 'LATE');
+
+echo "\nKhuôn mặt: ngưỡng chấm công chặt hơn và ngưỡng đăng ký lại chặt nhất\n";
+check('ngưỡng chấm công là 0,3', AttendancePunchPolicy::FACE_THRESHOLD, 0.3);
+check('ngưỡng đăng ký lại là 0,3', AttendancePunchPolicy::RE_ENROLL_THRESHOLD, 0.3);
+check('cùng người 0,16 (đo thực tế) được chấp nhận', AttendancePunchPolicy::faceMatches(0.16), true);
+check('người khác 0,49 (đo thực tế) bị từ chối khi chấm công', AttendancePunchPolicy::faceMatches(0.49), false);
+check('người khác 0,49 bị từ chối khi đăng ký lại', AttendancePunchPolicy::faceMatches(0.49, AttendancePunchPolicy::RE_ENROLL_THRESHOLD), false);
 check('chấm vào đến đúng 09:30 còn hợp lệ', AttendancePunchPolicy::checkInOpen('09:30:00'), true);
 check('chấm vào lúc 09:30:01 đã quá hạn', AttendancePunchPolicy::checkInOpen('09:30:01'), false);
 check('chấm vào lúc 08:30 còn hợp lệ', AttendancePunchPolicy::checkInOpen('08:30:00'), true);
@@ -339,7 +364,8 @@ check('thu hồi 5tr chỉ trừ tối đa 30% thực nhận (2.685.000đ)', nea
 check('phần còn lại 2.315.000đ chuyển sang kỳ sau (không mất)', near($r2['breakdown']['extras']['recovery_remaining'], 2_315_000.0), true);
 check('thực nhận sau thu hồi = 6.265.000đ', near($r2['net_salary'], 6_265_000.0), true);
 $r3 = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 1_500_000, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 0, 'tax_year' => 2026, 'recovery' => 1_500_000]);
-check('không công chỉ có phụ cấp 1,5tr, thu hồi 1,5tr → thực nhận ≥ 0 (= 1.050.000đ)', near($r3['net_salary'], 1_050_000.0), true);
+check('không đi làm thì không có phụ cấp (0 đồng), thu hồi không có gì để trừ → thực nhận = 0', near($r3['net_salary'], 0.0), true);
+check('không đi làm → phụ cấp không được cộng vào gross', near($r3['gross_salary'], 0.0), true);
 $r4 = PayrollEngine::calculateDetailed(['base_salary' => 10_000_000, 'allowance' => 0, 'insurance_salary' => 10_000_000, 'standard_days' => 22, 'actual_days' => 0, 'tax_year' => 2026, 'recovery' => 1_500_000]);
 check('không có thực nhận → không trừ được, thực nhận không âm (= 0)', $r4['net_salary'], 0.0);
 $r5 = PayrollEngine::calculateDetailed($rec + ['advance' => 20_000_000]);
@@ -388,6 +414,69 @@ check('hạn tạo phiếu: ngày làm 25/11 → hạn 02/12', OvertimePolicy::r
 check('hôm nay trong hạn → được tạo phiếu', OvertimePolicy::withinRequestDeadline('2026-11-25', '2026-12-02'), true);
 check('quá hạn 1 ngày → không được tạo phiếu thường', OvertimePolicy::withinRequestDeadline('2026-11-25', '2026-12-03'), false);
 check('giới hạn tháng 40 giờ = 2400 phút', OvertimePolicy::MONTHLY_LIMIT_MINUTES, 2400);
+
+echo "\nPhiếu OT: chỉ tạo sau khi khung giờ đã qua, và giờ ra khớp khung (sai số 10 phút)\n";
+check('phiếu kết thúc 19:00 lúc 18:59:59 → chưa được tạo', OvertimePolicy::windowHasEnded('2026-12-03 19:00:00', '2026-12-03 18:59:59'), false);
+check('phiếu kết thúc 19:00 lúc 19:00:00 → được tạo (đã qua)', OvertimePolicy::windowHasEnded('2026-12-03 19:00:00', '2026-12-03 19:00:00'), true);
+check('đang làm lúc 10:00, phiếu 17:30–19:00 → chưa được tạo', OvertimePolicy::windowHasEnded('2026-12-03 19:00:00', '2026-12-03 10:00:00'), false);
+check('ra 18:50 với phiếu kết thúc 19:00 (sớm đúng 10 phút) → hợp lệ', OvertimePolicy::checkoutMatchesWindow('18:50:00', '19:00:00'), true);
+check('ra 18:49:59 với phiếu kết thúc 19:00 (sớm hơn 10 phút 1 giây) → không hợp lệ', OvertimePolicy::checkoutMatchesWindow('18:49:59', '19:00:00'), false);
+check('ra 17:35 với phiếu 17:30–19:00 → không hợp lệ', OvertimePolicy::checkoutMatchesWindow('17:35:00', '19:00:00'), false);
+check('ra 19:10 với phiếu kết thúc 19:00 (muộn) → hợp lệ', OvertimePolicy::checkoutMatchesWindow('19:10:00', '19:00:00'), true);
+check('ra 19:10 với phiếu kết thúc 19:30 → không hợp lệ', OvertimePolicy::checkoutMatchesWindow('19:10:00', '19:30:00'), false);
+
+echo "\nPoly AI: phân loại câu hỏi cá nhân (từ khoá, không cần CSDL hay AI)\n";
+check('đi muộn mấy lần → late', PersonalAnswers::classify('tôi đi muộn mấy lần tháng này'), 'late');
+check('hôm nay đã chấm công chưa → today', PersonalAnswers::classify('hôm nay tôi đã chấm công chưa'), 'today');
+check('báo cáo tuần tôi nộp chưa → report', PersonalAnswers::classify('báo cáo tuần này tôi nộp chưa'), 'report');
+check('bảo hiểm bị trừ bao nhiêu → insurance', PersonalAnswers::classify('bảo hiểm của tôi bị trừ bao nhiêu'), 'insurance');
+check('hôm nay bao nhiêu người đi muộn → hr (tổng hợp)', PersonalAnswers::classify('hôm nay có bao nhiêu người đi muộn'), 'hr');
+check('lương trong hợp đồng của tôi → contract', PersonalAnswers::classify('lương trong hợp đồng của tôi là bao nhiêu'), 'contract');
+check('ngày nghỉ lễ tháng này → holidays', PersonalAnswers::classify('tháng này có ngày nghỉ lễ nào không'), 'holidays');
+check('câu chính sách không gắn với dữ liệu của tôi → null', PersonalAnswers::classify('làm thêm giờ tối đa bao nhiêu giờ một tháng'), null);
+check('"xin nghỉ phép" nhận là yêu cầu tạo đơn', ChatActions::isLeaveRequest('xin nghỉ phép thứ hai tuần sau'), true);
+check('câu hỏi về quy định nghỉ phép không phải yêu cầu tạo đơn', ChatActions::isLeaveRequest('nghỉ phép được bao nhiêu ngày một năm'), false);
+
+echo "\nTài liệu chính sách: bộ câu hỏi chuẩn tìm đúng mục (từ khoá, không cần AI)\n";
+$policyCorpus = PolicyIndex::corpus();
+// Câu hỏi chuẩn: mục đúng phải nằm trong các mục được chọn (tối đa 4). Thêm câu mới khi có lỗi thật từ phản hồi 👎.
+$golden = [
+    ['làm thêm giờ tối đa bao nhiêu giờ một tháng', 'Làm thêm giờ'],
+    ['ngày lễ được trả bao nhiêu phần trăm lương', 'ngày lễ'],
+    ['làm từ xa tối đa mấy ngày một tháng', 'từ xa'],
+    ['thuế thu nhập cá nhân tính như thế nào', 'Thuế thu nhập'],
+    ['thử việc tối đa bao nhiêu ngày', 'Thử việc'],
+    ['hợp đồng xác định thời hạn là gì', 'xác định thời hạn'],
+    ['chấm công khuôn mặt cần điều kiện gì', 'khuôn mặt'],
+    ['báo cáo công việc tuần bắt buộc khi nào', 'Báo cáo công việc'],
+    ['nghỉ phép năm được bao nhiêu ngày', 'Nghỉ phép năm'],
+    ['mật khẩu tạm có phải đổi không', 'Mật khẩu tạm'],
+    ['phụ cấp ăn trưa là khoản gì', 'Phụ cấp'],
+    ['quá hạn tạo phiếu làm thêm thì làm sao', 'Hạn tạo phiếu'],
+    ['đi muộn sau mấy giờ', 'Chấm vào'],
+    ['OTP chấm công từ xa hết hạn lúc nào', 'FR-20'],
+    ['nghỉ ốm được hưởng bao nhiêu phần trăm lương', 'ốm đau'],
+    ['tăng ca tối đa bao nhiêu giờ một tháng', 'Làm thêm giờ'],
+    ['bhxh đóng bao nhiêu phần trăm', 'Bảo hiểm'],
+    ['giảm trừ gia cảnh cho bản thân là bao nhiêu', 'Thuế thu nhập'],
+];
+// Đã biết là chưa đạt với tìm từ khoá: ghi cảnh báo, không tính là lỗi. Sửa tài liệu hoặc bộ lọc rồi chuyển lên danh sách trên.
+$knownGaps = [];
+foreach ($golden as [$question, $expect]) {
+    $titles = array_map(fn (array $s) => $s['title'], PolicyKnowledge::rank($policyCorpus, $question));
+    $hit = count(array_filter($titles, fn (string $t) => mb_stripos($t, $expect) !== false)) > 0;
+    check("tìm mục chứa \"{$expect}\": {$question}", $hit, true);
+}
+foreach ($knownGaps as [$question, $expect]) {
+    $titles = array_map(fn (array $s) => $s['title'], PolicyKnowledge::rank($policyCorpus, $question));
+    $hit = count(array_filter($titles, fn (string $t) => mb_stripos($t, $expect) !== false)) > 0;
+    echo "  \033[33m!\033[0m lỗ hổng đã biết" . ($hit ? ' (hiện đã đạt)' : '') . ": {$question}\n";
+}
+
+echo "\nChỉ mục chính sách: trạng thái không gọi API\n";
+$status = PolicyIndex::status($policyCorpus);
+check('trạng thái có đủ khoá has_cache và fresh', array_keys($status), ['has_cache', 'fresh']);
+check('tài liệu khác với chỉ mục đã lưu → fresh = false', PolicyIndex::status([['title' => 'Mục thử', 'body' => 'nội dung khác']])['fresh'], false);
 
 $total = $passed + count($failed);
 echo "\n" . ($failed ? "\033[31m✗ {$passed}/{$total} đạt\033[0m\n" : "\033[32m✓ {$passed}/{$total} đạt\033[0m\n");

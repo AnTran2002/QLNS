@@ -6,9 +6,10 @@ import { Button } from "@/components/animate-ui/components/buttons/button";
 import { ErrorState, LoadingState, PageHeader } from "@/components/app/kit";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
-import { captureAverageDescriptor, formatClock } from "@/lib/faceAttendance";
+import { captureWithMotion, formatClock } from "@/lib/faceAttendance";
 
 const STATUS_LABEL = { PRESENT: "Đúng giờ", LATE: "Đi muộn", REMOTE: "Làm từ xa", BUSINESS_TRIP: "Công tác", LEAVE: "Nghỉ phép", ABSENT: "Không tính công" };
 
@@ -194,6 +195,8 @@ export default function FaceAttendancePage() {
   const streamRef = useRef(null);
   const [cameraOn, setCameraOn] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [enrollPassword, setEnrollPassword] = useState("");
+  const [captureInfo, setCaptureInfo] = useState(null);
   const [busy, setBusy] = useState("");
 
   function stopCamera() {
@@ -226,11 +229,13 @@ export default function FaceAttendancePage() {
   const enrollMutation = useMutation({
     mutationFn: async () => {
       setBusy("enroll");
-      const descriptor = await captureAverageDescriptor(videoRef.current);
-      return api.enrollFace({ descriptor, consent: true });
+      setCaptureInfo(null);
+      const descriptor = await captureWithMotion(videoRef.current, { onProgress: setCaptureInfo });
+      return api.enrollFace({ descriptor, consent: true, currentPassword: s.face_enrolled ? enrollPassword : undefined });
     },
     onSuccess: () => {
       toast.success("Đã đăng ký khuôn mặt để chấm công");
+      setEnrollPassword("");
       queryClient.invalidateQueries({ queryKey: ["face"] });
     },
     onError: (err) => toast.error(err.message),
@@ -240,7 +245,8 @@ export default function FaceAttendancePage() {
   const punchMutation = useMutation({
     mutationFn: async (type) => {
       setBusy(type);
-      const descriptor = await captureAverageDescriptor(videoRef.current, { frames: 3, intervalMs: 200 });
+      setCaptureInfo(null);
+      const descriptor = await captureWithMotion(videoRef.current, { onProgress: setCaptureInfo });
       return api.punchFace({ type, descriptor });
     },
     onSuccess: (data, type) => {
@@ -343,7 +349,7 @@ export default function FaceAttendancePage() {
         <CardHeader>
           <CardTitle>{s.face_enrolled ? "Đăng ký lại khuôn mặt" : "Đăng ký khuôn mặt"}</CardTitle>
           <CardDescription>
-            Hệ thống chỉ lưu 128 số đặc trưng do trình duyệt tính ra, không lưu ảnh. Bạn có thể đăng ký lại bất cứ lúc nào.
+            Hệ thống chỉ lưu 128 số đặc trưng do trình duyệt tính ra, không lưu ảnh. Khi chụp, hãy đưa mặt lại gần hoặc ra xa camera, hoặc nghiêng đầu một chút, để xác nhận bạn đang có mặt trước camera.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -351,7 +357,23 @@ export default function FaceAttendancePage() {
             <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>Tôi đồng ý để công ty dùng đặc trưng khuôn mặt của tôi cho mục đích chấm công.</span>
           </label>
-          <Button disabled={!cameraOn || !consent || busy !== ""} onClick={() => enrollMutation.mutate()}>
+          {s.face_enrolled && (
+            <div className="grid gap-2">
+              <Label htmlFor="enroll-password">Mật khẩu hiện tại</Label>
+              <Input
+                id="enroll-password"
+                type="password"
+                autoComplete="current-password"
+                value={enrollPassword}
+                onChange={(e) => setEnrollPassword(e.target.value)}
+                placeholder="Nhập để xác nhận đăng ký lại"
+              />
+            </div>
+          )}
+          <Button
+            disabled={!cameraOn || !consent || busy !== "" || (s.face_enrolled && enrollPassword.length < 1)}
+            onClick={() => enrollMutation.mutate()}
+          >
             <ScanFace className="mr-2 size-4" />
             {busy === "enroll" ? "Đang đăng ký…" : s.face_enrolled ? "Đăng ký lại" : "Đăng ký khuôn mặt"}
           </Button>
@@ -363,6 +385,13 @@ export default function FaceAttendancePage() {
           <CardHeader>
             <CardTitle>Camera</CardTitle>
             <CardDescription>Đứng trước camera, nhìn thẳng, đủ sáng.</CardDescription>
+            {captureInfo && (
+              <p className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
+                Khung có mặt: {captureInfo.faces} · Đổi kích thước: {captureInfo.scale === null ? "—" : `${Math.round((captureInfo.scale - 1) * 100)}%`} · Dịch ngang:{" "}
+                {captureInfo.shift === null ? "—" : `${Math.round(captureInfo.shift * 100)}%`}
+                {captureInfo.moved ? " · đã thấy chuyển động" : ""}
+              </p>
+            )}
           </CardHeader>
           <CardContent className="flex h-full flex-col gap-4">
             <div className="flex flex-1">

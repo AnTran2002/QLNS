@@ -17,7 +17,11 @@ class ChatModel extends BaseModel
         return (int) $this->db->lastInsertId();
     }
 
-    public function addMessage(int $conversationId, string $role, string $content, ?array $sources = null): void
+    /**
+     * Thêm tin nhắn, trả về id. Cột sources (JSON) giữ thông tin phụ của câu trả lời:
+     * route (đường xử lý), intent, feedback (up/down) và action (thẻ nháp đơn nghỉ).
+     */
+    public function addMessage(int $conversationId, string $role, string $content, ?array $sources = null): int
     {
         $this->db->prepare('INSERT INTO chat_messages (conversation_id, role, content, sources) VALUES (:c, :r, :m, :s)')
             ->execute([
@@ -26,7 +30,70 @@ class ChatModel extends BaseModel
                 'm' => $content,
                 's' => $sources === null ? null : json_encode($sources, JSON_UNESCAPED_UNICODE),
             ]);
+        $id = (int) $this->db->lastInsertId();
         $this->db->prepare('UPDATE chat_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = :c')->execute(['c' => $conversationId]);
+        return $id;
+    }
+
+    /**
+     * Ghi phản hồi 👍 (up) / 👎 (down) cho một câu trả lời của chính người dùng. null = bỏ phản hồi.
+     * Trả về số dòng được cập nhật (0 nếu không phải tin nhắn trợ lý của người này).
+     */
+    public function setFeedback(int $userId, int $messageId, ?string $rating): int
+    {
+        $expr = $rating === null
+            ? "JSON_REMOVE(COALESCE(m.sources, JSON_OBJECT()), '\$.feedback')"
+            : "JSON_SET(COALESCE(m.sources, JSON_OBJECT()), '\$.feedback', :r)";
+        $stmt = $this->db->prepare(
+            "UPDATE chat_messages m JOIN chat_conversations c ON c.id = m.conversation_id
+             SET m.sources = {$expr}
+             WHERE m.id = :id AND c.user_id = :u AND m.role = 'assistant'"
+        );
+        $params = ['id' => $messageId, 'u' => $userId];
+        if ($rating !== null) {
+            $params['r'] = $rating;
+        }
+        $stmt->execute($params);
+        return $stmt->rowCount();
+    }
+
+    /**
+     * Thống kê phản hồi theo đường xử lý (không có tên, không có nội dung câu hỏi).
+     * @return array<int, array{route: string, up: int, down: int}>
+     */
+    public function feedbackByRoute(): array
+    {
+        $stmt = $this->db->query(
+            "SELECT COALESCE(JSON_UNQUOTE(JSON_EXTRACT(sources, '\$.route')), 'khác') AS route,
+                    SUM(JSON_UNQUOTE(JSON_EXTRACT(sources, '\$.feedback')) = 'up') AS up,
+                    SUM(JSON_UNQUOTE(JSON_EXTRACT(sources, '\$.feedback')) = 'down') AS down
+             FROM chat_messages
+             WHERE role = 'assistant' AND JSON_EXTRACT(sources, '\$.feedback') IS NOT NULL
+             GROUP BY route ORDER BY down DESC, route"
+        );
+        return array_map(fn (array $r) => ['route' => $r['route'], 'up' => (int) $r['up'], 'down' => (int) $r['down']], $stmt->fetchAll());
+    }
+
+    /**
+     * Các câu trả lời 👎 gần đây kèm câu hỏi ngay trước đó. Chỉ lấy đường AI/chính sách:
+     * câu hỏi về dữ liệu cá nhân (mẫu nội bộ) không đưa ra, để HR không đọc được lương hay chấm công của ai.
+     * @return array<int, array{intent: ?string, question: ?string}>
+     */
+    public function recentDownvotedPolicyQuestions(int $limit = 30): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT JSON_UNQUOTE(JSON_EXTRACT(m.sources, '\$.intent')) AS intent,
+                    (SELECT p.content FROM chat_messages p
+                      WHERE p.conversation_id = m.conversation_id AND p.role = 'user' AND p.id < m.id
+                      ORDER BY p.id DESC LIMIT 1) AS question
+             FROM chat_messages m
+             WHERE m.role = 'assistant'
+               AND JSON_UNQUOTE(JSON_EXTRACT(m.sources, '\$.feedback')) = 'down'
+               AND JSON_UNQUOTE(JSON_EXTRACT(m.sources, '\$.route')) IN ('policy', 'ai')
+             ORDER BY m.id DESC LIMIT " . (int) $limit
+        );
+        $stmt->execute();
+        return $stmt->fetchAll();
     }
 
     /** Đoạn chat của người dùng (mới nhất trước). */

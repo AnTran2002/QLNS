@@ -91,7 +91,7 @@ function Chip({ label, value }) {
 
 /** Phiếu lương chi tiết từ `payroll_items.breakdown` (PayrollEngine::calculateDetailed, version 2). */
 function DetailedBreakdown({ item, b }) {
-  const { inputs = {}, attendance: a = {}, earnings = [], insurance = [], tax = {}, employer, summary = {}, notes = [] } = b;
+  const { inputs = {}, attendance: a = {}, earnings = [], late = {}, insurance = [], tax = {}, employer, summary = {}, notes = [] } = b;
   const net = summary.net_salary ?? item.net_salary;
   const gross = summary.gross_salary ?? item.gross_salary;
   const payout = { gross_salary: gross, net_salary: net, social_insurance: summary.total_insurance ?? item.social_insurance, personal_tax: summary.personal_tax ?? item.personal_tax };
@@ -136,6 +136,16 @@ function DetailedBreakdown({ item, b }) {
 
       <Group title="Thu nhập">
         {earnings.map((l) => <LineRow key={l.key} label={l.label} formula={l.formula} value={l.amount} />)}
+        {late?.lines?.length > 0 &&
+          late.lines.map((l) => (
+            <LineRow
+              key={l.key}
+              label={l.label}
+              formula={`${l.reason} · ${formatNumber(l.hours)} giờ × ${formatMoney(l.unit_rate)}`}
+              value={Math.abs(l.amount)}
+              negative
+            />
+          ))}
         <LineRow label="Tổng thu nhập (Gross)" value={gross} strong />
       </Group>
 

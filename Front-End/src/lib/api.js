@@ -308,7 +308,12 @@ export const api = {
   missingWeeklyReports: (weekStart) => callApi("work-reports/missing", { params: { week_start: weekStart } }),
   /** Chấm công khuôn mặt tại văn phòng (migration 026). */
   faceStatus: () => callApi("attendance/face/status"),
-  enrollFace: ({ descriptor, consent }) => callApi("attendance/face/enroll", { method: "POST", data: { descriptor, consent } }),
+  /** Đăng ký khuôn mặt. Đăng ký lại cần currentPassword (backend kiểm tra). */
+  enrollFace: ({ descriptor, consent, currentPassword }) =>
+    callApi("attendance/face/enroll", {
+      method: "POST",
+      data: { descriptor, consent, ...(currentPassword ? { current_password: currentPassword } : {}) },
+    }),
   punchFace: ({ type, descriptor }) => callApi("attendance/punch", { method: "POST", data: { type, descriptor } }),
   /** OTP chấm công từ xa/công tác (migration 027). */
   /** Gửi mã chấm vào cho một ngày làm từ xa/công tác (có thể gửi trước vài ngày). */
@@ -324,6 +329,11 @@ export const api = {
   chatMessages: (conversationId) => callApi("chat/messages", { params: { conversation_id: conversationId } }),
   /** Xoá một đoạn chat của chính người dùng. */
   chatDelete: (conversationId) => callApi("chat/delete", { method: "POST", data: { conversation_id: conversationId } }),
+  /** Phản hồi 👍 (up) / 👎 (down) cho một câu trả lời; null để bỏ phản hồi. */
+  chatFeedback: (messageId, rating) => callApi("chat/feedback", { method: "POST", data: { message_id: messageId, rating } }),
+  /** Số liệu phản hồi cho HR (không có tên người hỏi). */
+  chatFeedbackReport: () => callApi("chat/feedback-report"),
+  /** Tạo đơn nghỉ từ thẻ nháp của Poly AI: dùng đúng API đơn nghỉ hiện có, người dùng đã xác nhận. */
   /** Chấm ra làm từ xa/công tác, không cần OTP. */
   remoteCheckout: () => callApi("attendance/remote/checkout", { method: "POST" }),
   /** HR đặt lại hồ sơ khuôn mặt của một nhân viên. */

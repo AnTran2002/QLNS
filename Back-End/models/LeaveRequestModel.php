@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/BaseModel.php';
+
 /**
  * Đơn nghỉ phép (bảng leave_requests — migration 005).
  */

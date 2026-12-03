@@ -110,7 +110,7 @@ Mọi danh mục (chi nhánh, phòng ban, loại hợp đồng, lương tối th
 
 ### 1.9 Bảo mật, lương và vòng đời hợp đồng (migration 018, 019)
 
-- **Mật khẩu tạm:** hợp đồng được duyệt cấp mật khẩu tạm ngẫu nhiên, nhân viên phải đổi ở lần đăng nhập đầu. Mật khẩu cố định `123456` đã bỏ.
+- **Mật khẩu ban đầu:** hợp đồng được duyệt tạo tài khoản với mật khẩu ban đầu `123456`, nhân viên bắt buộc đổi ở lần đăng nhập đầu.
 - **Trợ cấp ốm đau BHXH** (75% lương đóng BHXH theo ngày công), không chịu thuế, cộng vào thực nhận.
 - **Thưởng** (chịu thuế, cộng Gross), **tạm ứng** và **khấu trừ khác** (trừ vào thực nhận) theo kỳ đang DRAFT.
 - **Sửa sai kỳ đã khóa/đã chi trả** bằng khoản điều chỉnh cộng vào kỳ sau; kỳ đã chi không mở lại.

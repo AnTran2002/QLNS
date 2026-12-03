@@ -7,21 +7,24 @@ require_once __DIR__ . '/../services/GeminiClient.php';
 require_once __DIR__ . '/../services/PersonalAnswers.php';
 require_once __DIR__ . '/../services/IntentParser.php';
 require_once __DIR__ . '/../services/SmallTalk.php';
+require_once __DIR__ . '/../services/ChatActions.php';
 require_once __DIR__ . '/../models/ChatModel.php';
 require_once __DIR__ . '/../models/UserModel.php';
 
 /**
  * Poly AI — trợ lý của PeopleOS. Thứ tự xử lý một câu hỏi (nhanh nhất trước):
  *  1. Câu xã giao: mẫu, không gọi AI.
- *  2. Câu hỏi về dữ liệu của chính người hỏi, số liệu tổng hợp (HR), liên hệ HR: nhận diện bằng từ khoá,
+ *  2. Xin nghỉ phép: AI chỉ tách loại nghỉ và ngày; máy chủ kiểm tra và trả thẻ nháp để người dùng tự xác nhận.
+ *  3. Câu hỏi về dữ liệu của chính người hỏi, số liệu tổng hợp (HR), liên hệ HR: nhận diện bằng từ khoá,
  *     trả lời bằng mẫu nội bộ, không gọi AI và không gửi dữ liệu ra ngoài.
- *  3. Còn lại: tìm tài liệu theo nghĩa, rồi MỘT lời gọi AI vừa phân loại vừa trả lời.
+ *  4. Còn lại: tìm tài liệu theo nghĩa, rồi MỘT lời gọi AI vừa phân loại vừa trả lời.
  *     Nếu AI cho biết đây là dữ liệu cá nhân thì dùng mẫu nội bộ.
- *  Lịch sử đoạn chat được lưu theo người dùng.
+ * Mỗi câu trả lời ghi lại đường xử lý (route) và ý định để HR xem phản hồi 👍/👎 theo nhóm.
+ * Lịch sử đoạn chat được lưu theo người dùng.
  */
 class ChatController
 {
-    private const PERSONAL_INTENTS = ['attendance', 'leave', 'payslip', 'income', 'team', 'ot', 'remote', 'hr', 'hr_contacts'];
+    private const PERSONAL_INTENTS = ['attendance', 'leave', 'payslip', 'income', 'team', 'ot', 'remote', 'hr', 'hr_contacts', 'late', 'today', 'report', 'insurance'];
 
     /** POST: tạo đoạn chat mới, có câu chào. */
     public function new()
@@ -104,37 +107,112 @@ class ChatController
 
         $user = (new UserModel())->findById($userId);
         $name = trim((string) ($user['full_name'] ?? '')) ?: 'bạn';
-        $personal = false;
 
+        $action = null;
         if (($reply = SmallTalk::reply($question, $name)) !== null) {
             $answer = $reply;
+            $route = 'smalltalk';
+            $intent = null;
+        } elseif (ChatActions::isLeaveRequest($question)) {
+            [$answer, $action] = $this->leaveDraft($userId, $question);
+            $route = 'action';
+            $intent = 'leave_request';
         } elseif (($intent = PersonalAnswers::classify($question)) !== null) {
             // Nhận diện bằng từ khoá: không cần AI.
             $answer = $this->personalAnswer($userId, $intent, $question, null);
-            $personal = true;
+            $route = 'template';
         } else {
-            [$answer, $personal] = $this->policyOrPersonal($userId, $question, $history);
+            $result = $this->policyOrPersonal($userId, $question, $history);
+            $answer = $result['answer'];
+            $route = $result['route'];
+            $intent = $result['intent'];
         }
-        $model->addMessage($conversationId, 'assistant', $answer);
+
+        $meta = ['route' => $route, 'intent' => $intent];
+        if ($action !== null) {
+            $meta['action'] = $action;
+        }
+        $messageId = $model->addMessage($conversationId, 'assistant', $answer, $meta);
 
         json_response(200, [
             'conversation_id' => $conversationId,
+            'message_id' => $messageId,
             'answer' => $answer,
             'sources' => [],
-            'personal' => $personal,
+            'personal' => $route === 'template' || ($route === 'ai' && $intent !== null),
+            'action' => $action,
         ], 'Poly AI trả lời');
+    }
+
+    /** POST: phản hồi 👍/👎 cho một câu trả lời. Body: {message_id, rating: "up"|"down"|null}. */
+    public function feedback()
+    {
+        if (!require_method('POST') || !require_auth()) {
+            return;
+        }
+        $input = read_json_body() ?? [];
+        $messageId = filter_var($input['message_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $rating = $input['rating'] ?? null;
+        if ($messageId === false || $messageId === null) {
+            return json_response(422, null, 'Thiếu message_id');
+        }
+        if ($rating !== null && !in_array($rating, ['up', 'down'], true)) {
+            return json_response(422, null, 'Phản hồi chỉ nhận up, down hoặc null');
+        }
+        if ((new ChatModel())->setFeedback((int) $_SESSION['user_id'], (int) $messageId, $rating) === 0) {
+            return json_response(404, null, 'Không tìm thấy câu trả lời');
+        }
+        json_response(200, ['message_id' => (int) $messageId, 'rating' => $rating], 'Đã ghi nhận phản hồi');
+    }
+
+    /**
+     * GET: số liệu phản hồi cho HR, không có tên người hỏi.
+     * Gồm số 👍/👎 theo đường xử lý, các câu 👎 của đường AI/chính sách, và tình trạng chỉ mục tài liệu.
+     */
+    public function feedbackReport()
+    {
+        if (!require_method('GET') || !require_auth()) {
+            return;
+        }
+        $userId = (int) $_SESSION['user_id'];
+        if (!(new UserModel())->hasAccessRole($userId, 'HR')) {
+            return json_response(403, null, 'Chỉ HR xem được báo cáo phản hồi');
+        }
+        $model = new ChatModel();
+        $status = PolicyIndex::status(PolicyIndex::corpus());
+        json_response(200, [
+            'by_route' => $model->feedbackByRoute(),
+            'recent_down_policy' => $model->recentDownvotedPolicyQuestions(),
+            'policy_index' => $status,
+        ], 'Báo cáo phản hồi Poly AI');
+    }
+
+    /**
+     * Soạn nháp đơn nghỉ. Lỗi Gemini không làm hỏng cuộc trò chuyện: trả lời hướng dẫn tạo đơn thủ công.
+     * @return array{0: string, 1: ?array}
+     */
+    private function leaveDraft(int $userId, string $question): array
+    {
+        try {
+            $draft = ChatActions::draftLeave($userId, $question);
+            return [$draft['answer'], $draft['action']];
+        } catch (RuntimeException $e) {
+            return ['Tôi chưa soạn được đơn lúc này. Bạn tạo đơn trong mục Nghỉ phép của menu nhé.', null];
+        }
     }
 
     /**
      * Câu hỏi không nhận diện được bằng từ khoá: tìm tài liệu theo nghĩa, rồi một lời gọi AI
-     * vừa phân loại vừa trả lời. Trả về [câu trả lời, có phải dữ liệu cá nhân không].
+     * vừa phân loại vừa trả lời.
      * @param array<int, array{role: string, content: string}> $history
+     * @return array{answer: string, route: string, intent: ?string}
      */
     private function policyOrPersonal(int $userId, string $question, array $history): array
     {
         // Tài liệu gồm SRS/README và quy tắc công khai sinh từ code (không có dữ liệu cá nhân).
         $corpus = PolicyIndex::corpus();
-        $sections = PolicyIndex::search($corpus, $question) ?? PolicyKnowledge::rank($corpus, $question);
+        // Không có mục nào đủ gần về nghĩa (hoặc lỗi embedding): dùng tìm theo từ khoá.
+        $sections = PolicyIndex::search($corpus, $question) ?: PolicyKnowledge::rank($corpus, $question);
         $context = '';
         foreach ($sections as $s) {
             $context .= "### {$s['title']}\n{$s['body']}\n\n";
@@ -144,16 +222,24 @@ class ChatController
         try {
             $result = IntentParser::respond($question, $priorTurns, $context);
         } catch (RuntimeException $e) {
-            return [$e->getMessage(), false];
+            return ['answer' => $e->getMessage(), 'route' => 'ai', 'intent' => null];
         }
 
         if (in_array($result['intent'], self::PERSONAL_INTENTS, true)) {
-            return [$this->personalAnswer($userId, $result['intent'], $question, $result['month']), true];
+            return [
+                'answer' => $this->personalAnswer($userId, $result['intent'], $question, $result['month']),
+                'route' => 'ai',
+                'intent' => $result['intent'],
+            ];
         }
         if ($result['answer'] === '') {
-            return ['Tôi chưa tìm thấy nội dung liên quan trong tài liệu chính sách. Bạn thử hỏi cụ thể hơn, ví dụ về chấm công, làm thêm giờ, nghỉ phép, làm từ xa hoặc lương nhé.', false];
+            return [
+                'answer' => 'Tôi chưa tìm thấy nội dung liên quan trong tài liệu chính sách. Bạn thử hỏi cụ thể hơn, ví dụ về chấm công, làm thêm giờ, nghỉ phép, làm từ xa hoặc lương nhé.',
+                'route' => 'policy',
+                'intent' => $result['intent'],
+            ];
         }
-        return [self::stripCitations($result['answer']), false];
+        return ['answer' => self::stripCitations($result['answer']), 'route' => 'policy', 'intent' => $result['intent']];
     }
 
     /** Câu trả lời mẫu nội bộ cho dữ liệu của người hỏi (tháng nêu rõ được ưu tiên, sau đó là kết quả AI). */

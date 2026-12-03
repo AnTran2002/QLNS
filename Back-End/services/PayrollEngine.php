@@ -68,6 +68,12 @@ class PayrollEngine
         $bonus = max(0.0, (float) ($in['bonus'] ?? 0));
         $advance = max(0.0, (float) ($in['advance'] ?? 0));
         $deduction = max(0.0, (float) ($in['deduction'] ?? 0));
+        // Giờ lương bị trừ vì đi muộn (0,5 hoặc 1 giờ mỗi ngày muộn), tính theo lương giờ ở bước 3.
+        // Có danh sách từng ngày muộn thì tổng giờ lấy từ đó, để số tiền khớp đúng với từng dòng hiển thị.
+        $lateDays = (array) ($in['late_days'] ?? []);
+        $lateHours = $lateDays !== []
+            ? array_sum(array_map(fn ($d) => max(0.0, (float) $d['hours']), $lateDays))
+            : max(0.0, (float) ($in['late_hours'] ?? 0));
         // Thu hồi tiền đã chi sai của kỳ trước (số dương = số tiền cần thu hồi; bị giới hạn 30% thực nhận).
         $recovery = max(0.0, (float) ($in['recovery'] ?? 0));
         // Phần phụ cấp được miễn thuế TNCN (không vượt phụ cấp thực nhận).
@@ -80,6 +86,11 @@ class PayrollEngine
         $paidHolidayDays = min($holidayDays, $missingDays);
         $paidLeaveCounted = min($paidLeaveDays, max(0.0, $missingDays - $paidHolidayDays));
         $paidDays = $actualDays + $paidHolidayDays + $paidLeaveCounted;
+        // Phụ cấp chỉ phát sinh khi có ngày được trả (đi làm hoặc nghỉ có lương). Không có ngày nào thì không có phụ cấp.
+        if ($paidDays <= 0) {
+            $allowance = 0.0;
+        }
+        $allowanceExempt = min($allowance, $allowanceExempt);
 
         $workedPay = $dailyRate * $actualDays;
         $holidayPay = $dailyRate * $paidHolidayDays;
@@ -144,7 +155,21 @@ class PayrollEngine
         }
 
         // ---- 2 + tổng Gross ----
-        $grossSalary = $proRatedBaseSalary + $allowance + $otPay + $priorAdjustment + $bonus;
+        $lateDeduction = $lateHours * $hourlyRate;
+        // Từng ngày đi muộn: giờ vào, số phút muộn, số giờ bị trừ và lý do (hiển thị trên phiếu lương).
+        $lateLines = [];
+        foreach ((array) ($in['late_days'] ?? []) as $ld) {
+            $lineAmount = (float) $ld['hours'] * $hourlyRate;
+            $lateLines[] = [
+                'key' => 'late_' . $ld['date'],
+                'label' => 'Đi muộn ngày ' . date('d/m/Y', strtotime((string) $ld['date'])),
+                'reason' => 'Vào lúc ' . $ld['check_in'] . ', muộn ' . (int) $ld['minutes'] . ' phút (' . ((int) $ld['minutes'] <= 30 ? '1–30 phút: trừ 0,5 giờ' : '31–60 phút: trừ 1 giờ') . ' lương)',
+                'hours' => (float) $ld['hours'],
+                'unit_rate' => round($hourlyRate, 2),
+                'amount' => round(-$lineAmount, 2),
+            ];
+        }
+        $grossSalary = $proRatedBaseSalary + $allowance + $otPay + $priorAdjustment + $bonus - $lateDeduction;
 
         // ---- 4. Bảo hiểm bắt buộc ----
         $siCap = PayrollConfig::socialInsuranceCap();
@@ -356,6 +381,11 @@ class PayrollEngine
                 'ot_holiday_hours' => $otHoliday,
             ],
             'earnings' => $earnings,
+            'late' => [
+                'lines' => $lateLines,
+                'total_hours' => round($lateHours, 2),
+                'amount' => round($lateDeduction, 2),
+            ],
             'insurance' => $insuranceLines,
             'tax' => [
                 'gross_income' => round($grossSalary, 2),
@@ -403,6 +433,8 @@ class PayrollEngine
             'pro_rated_salary' => round($proRatedBaseSalary, 2),
             'allowance' => round($allowance, 2),
             'ot_pay' => round($otPay, 2),
+            'late_hours' => $lateHours,
+            'late_deduction' => round($lateDeduction, 2),
             'gross_salary' => round($grossSalary, 2),
             'social_insurance' => round($socialInsurance, 2),
             'tax_deduction' => round($taxDeduction, 2),

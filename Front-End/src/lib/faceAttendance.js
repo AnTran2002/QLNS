@@ -45,6 +45,22 @@ export function formatClock(value) {
   return String(value).slice(0, 5);
 }
 
+/**
+ * Có chuyển động đủ lớn so với khung hình đầu tiên không. Mỗi mẫu là {w: chiều rộng khung mặt, cx: tâm ngang}.
+ * Đủ nếu mặt đổi kích thước (đưa lại gần hoặc ra xa) ít nhất 25%, hoặc tâm mặt dịch ngang ít nhất 25% chiều rộng
+ * (nghiêng hoặc quay đầu). Ảnh tĩnh không tự đổi kích thước hay vị trí nên không qua được.
+ */
+export function hasMotion(samples, { scaleChange = 0.25, shiftRatio = 0.25 } = {}) {
+  const valid = samples.filter((s) => s && s.w > 0);
+  if (valid.length < 2) return false;
+  const first = valid[0];
+  return valid.some((s) => {
+    const scale = s.w / first.w;
+    const shift = Math.abs(s.cx - first.cx) / first.w;
+    return scale >= 1 + scaleChange || scale <= 1 - scaleChange || shift >= shiftRatio;
+  });
+}
+
 const MODEL_URI = "/models";
 let modelsPromise = null;
 
@@ -55,6 +71,7 @@ export function loadFaceModels() {
       await Promise.all([
         faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URI),
         faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URI),
+        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URI),
         faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URI),
       ]);
       return faceapi;
@@ -71,9 +88,55 @@ export async function captureDescriptor(videoEl) {
   const faceapi = await loadFaceModels();
   const result = await faceapi
     .detectSingleFace(videoEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
-    .withFaceLandmarks(true)
+    .withFaceLandmarks(false)
     .withFaceDescriptor();
   return result ? Array.from(result.descriptor) : null;
+}
+
+/**
+ * Chụp có thử thách sống: người dùng phải đưa mặt lại gần/ra xa camera hoặc nghiêng đầu trong lúc chụp.
+ * Chuyển động đo bằng khung bao quanh mặt (ổn định hơn điểm mắt). Chỉ trả về đặc trưng khi có chuyển động
+ * và đủ khung có mặt. Đây là kiểm tra phía trình duyệt, máy chủ không xem được ảnh.
+ */
+export async function captureWithMotion(videoEl, { timeoutMs = 9000, intervalMs = 100, onProgress } = {}) {
+  const faceapi = await loadFaceModels();
+  const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+  const started = Date.now();
+  const descriptors = [];
+  const samples = [];
+  let faces = 0;
+  while (Date.now() - started < timeoutMs) {
+    // Đặc trưng dùng mô hình tiny như khi đăng ký, để khớp với hồ sơ đã lưu.
+    // Đặc trưng dùng mô hình 68 điểm đầy đủ (căn mặt chính xác hơn mô hình tiny). Đổi mô hình nên mọi hồ sơ cũ phải đăng ký lại.
+    const result = await faceapi.detectSingleFace(videoEl, options).withFaceLandmarks(false).withFaceDescriptor();
+    let moved = hasMotion(samples);
+    if (result) {
+      faces += 1;
+      const box = result.detection.box;
+      samples.push({ w: box.width, cx: box.x + box.width / 2 });
+      moved = hasMotion(samples);
+      // Chỉ lấy trung bình khung lúc mặt còn đứng yên: khung đang di chuyển có góc mặt khác nhau
+      // làm vector trung bình kém ổn định và dễ gần với khuôn mặt người khác.
+      if (!moved) descriptors.push(Array.from(result.descriptor));
+    }
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    onProgress?.({
+      faces,
+      scale: first && last ? last.w / first.w : null,
+      shift: first && last ? Math.abs(last.cx - first.cx) / first.w : null,
+      moved,
+    });
+    if (moved && descriptors.length >= MIN_FRAMES_WITH_FACE) {
+      return averageDescriptors(descriptors);
+    }
+    if (moved && descriptors.length < MIN_FRAMES_WITH_FACE && last) {
+      // Mặt đã đổi vị trí trước khi đủ khung đứng yên: lấy vị trí hiện tại làm mốc mới và chụp lại.
+      samples.splice(0, samples.length, last);
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw new Error("Chưa thấy chuyển động. Hãy đưa mặt lại gần hoặc ra xa camera, hoặc nghiêng đầu sang một bên, rồi thử lại.");
 }
 
 /** Chụp nhiều khung hình, lấy trung bình các khung thấy mặt. Ném lỗi nếu quá ít khung. */

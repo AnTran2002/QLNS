@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bot, History, Minus, Send, SquarePen, Trash2 } from "lucide-react";
+import { ArrowLeft, Bot, History, Minus, Send, SquarePen, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/animate-ui/components/buttons/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +58,70 @@ function ThinkingBubble() {
   );
 }
 
+/**
+ * Thẻ nháp đơn nghỉ do Poly AI soạn. Đơn chỉ gửi khi người dùng nhập lý do và bấm gửi;
+ * máy chủ kiểm tra lại và dùng đúng API đơn nghỉ hiện có.
+ */
+function LeaveDraftCard({ action }) {
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState("");
+  const [sent, setSent] = useState(false);
+  const submit = useMutation({
+    mutationFn: () =>
+      api.createLeave({ type: action.leave_type, start_date: action.start_date, end_date: action.end_date, reason: reason.trim() }),
+    onSuccess: () => {
+      setSent(true);
+      toast.success("Đã gửi đơn nghỉ, chờ HR duyệt");
+      queryClient.invalidateQueries({ queryKey: ["leave"] });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const range =
+    action.start_date === action.end_date
+      ? formatDate(action.start_date)
+      : `${formatDate(action.start_date)} đến ${formatDate(action.end_date)}`;
+  return (
+    <div className="mt-2 space-y-2 rounded-xl border bg-muted/40 p-3 text-sm">
+      <div className="font-medium">Đơn {action.label}</div>
+      <div className="text-muted-foreground">
+        {range} · {action.days} ngày làm việc
+        {action.remaining !== null && action.remaining !== undefined ? ` · còn ${action.remaining} ngày phép` : ""}
+      </div>
+      {sent ? (
+        <p className="text-muted-foreground">Đơn đã được gửi.</p>
+      ) : (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (reason.trim().length >= 3 && !submit.isPending) submit.mutate();
+          }}
+        >
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Lý do nghỉ" aria-label="Lý do nghỉ" maxLength={500} />
+          <Button type="submit" size="sm" disabled={reason.trim().length < 3 || submit.isPending}>
+            Gửi đơn
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** Nút 👍/👎 dưới câu trả lời. Bấm lại cùng nút để bỏ phản hồi. */
+function FeedbackBar({ message, onRate }) {
+  const current = message.sources?.feedback;
+  return (
+    <div className="mt-1 flex gap-1" aria-label="Đánh giá câu trả lời">
+      <Button variant="ghost" size="sm" aria-label="Hữu ích" aria-pressed={current === "up"} onClick={() => onRate(message, "up")}>
+        <ThumbsUp className={current === "up" ? "size-3.5 fill-current" : "size-3.5"} />
+      </Button>
+      <Button variant="ghost" size="sm" aria-label="Chưa hữu ích" aria-pressed={current === "down"} onClick={() => onRate(message, "down")}>
+        <ThumbsDown className={current === "down" ? "size-3.5 fill-current" : "size-3.5"} />
+      </Button>
+    </div>
+  );
+}
+
 /** Hiện câu trả lời dần từng đoạn, như đang gõ. Câu ngắn hiện gần như ngay. */
 function TypedAnswer({ text }) {
   const [shown, setShown] = useState("");
@@ -104,7 +168,10 @@ function PolyPanel() {
     mutationFn: (question) => api.askPolicy({ conversationId, question }),
     onSuccess: (data) => {
       setConversationId(data.conversation_id);
-      setMessages((list) => [...list, { role: "assistant", content: data.answer, sources: data.sources, animate: true }]);
+      setMessages((list) => [
+        ...list,
+        { id: data.message_id, role: "assistant", content: data.answer, sources: data.action ? { action: data.action } : null, animate: true },
+      ]);
       queryClient.invalidateQueries({ queryKey: ["chat", "conversations"] });
     },
     onError: (err) => toast.error(err.message),
@@ -128,6 +195,21 @@ function PolyPanel() {
     },
     onError: (err) => toast.error(err.message),
   });
+
+  /** Ghi 👍/👎; bấm lại cùng nút thì bỏ phản hồi. Cập nhật ngay trên màn hình, rồi gửi lên máy chủ. */
+  function rate(message, rating) {
+    const next = message.sources?.feedback === rating ? null : rating;
+    setMessages((list) =>
+      list.map((m) => {
+        if (m.id !== message.id) return m;
+        const sources = { ...(m.sources ?? {}) };
+        if (next) sources.feedback = next;
+        else delete sources.feedback;
+        return { ...m, sources };
+      })
+    );
+    api.chatFeedback(message.id, next).catch((err) => toast.error(err.message));
+  }
 
   function confirmDelete(id) {
     if (window.confirm("Xoá đoạn chat này? Không thể khôi phục.")) {
@@ -265,6 +347,8 @@ function PolyPanel() {
                 className={m.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-muted px-3 py-2 text-sm" : "max-w-[92%] text-sm"}
               >
                 {m.role === "assistant" && m.animate ? <TypedAnswer text={m.content} /> : <p className="whitespace-pre-line">{m.content}</p>}
+                {m.role === "assistant" && m.sources?.action && <LeaveDraftCard action={m.sources.action} />}
+                {m.role === "assistant" && m.id && <FeedbackBar message={m} onRate={rate} />}
               </div>
             ))}
             {askMutation.isPending && <ThinkingBubble />}

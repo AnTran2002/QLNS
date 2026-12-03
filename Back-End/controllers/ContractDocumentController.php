@@ -138,7 +138,8 @@ class ContractDocumentController
         $note = mb_substr(trim((string) ($in['note'] ?? '')), 0, 500) ?: null;
         $docs = new ContractDocumentModel();
         $users = new UserModel();
-        $temporaryPassword = PasswordPolicy::generateTemporary();
+        // Mật khẩu ban đầu cố định (123456); tài khoản bị buộc đổi ở lần đăng nhập đầu.
+        $temporaryPassword = PasswordPolicy::INITIAL_PASSWORD;
 
         try {
             $docs->beginTransaction();

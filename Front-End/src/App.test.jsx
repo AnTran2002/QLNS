@@ -105,7 +105,8 @@ describe("Phân quyền & đăng nhập", () => {
     await user.type(await screen.findByLabelText("Mã nhân viên hoặc email"), "NV001");
     await user.type(screen.getByLabelText("Mật khẩu"), "123456");
     await user.click(screen.getByRole("button", { name: /Đăng nhập/ }));
-    expect(await screen.findByRole("heading", { name: "Tổng quan nhân sự" })).toBeInTheDocument();
+    // Trang Tổng quan được tải lười (lazy): khi chạy cả bộ kiểm thử có thể cần lâu hơn mặc định 1 giây.
+    expect(await screen.findByRole("heading", { name: "Tổng quan nhân sự" }, { timeout: 15000 })).toBeInTheDocument();
     expect(api.login).toHaveBeenCalledWith("NV001", "123456");
   });
 

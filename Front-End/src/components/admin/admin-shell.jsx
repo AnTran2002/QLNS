@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { ArrowLeftRight, ChevronDown, ChevronsUpDown, GraduationCap, LogOut, Monitor, Moon, Search, Sun } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronsUpDown, GraduationCap, KeyRound, LogOut, Monitor, Moon, Search, Sun } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
@@ -210,6 +210,9 @@ function SidebarUser() {
             <GraduationCap /> Xem lại hướng dẫn
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={() => navigate("/doi-mat-khau")}>
+          <KeyRound /> Đổi mật khẩu
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={handleLogout} variant="destructive">
           <LogOut /> Đăng xuất
         </DropdownMenuItem>

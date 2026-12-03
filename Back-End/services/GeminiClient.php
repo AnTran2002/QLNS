@@ -1,8 +1,11 @@
 <?php
 
+require_once __DIR__ . '/OpenRouterClient.php';
+
 /**
- * Gọi Gemini cho trợ lý Poly AI: hội thoại nhiều lượt, đầu ra JSON theo lược đồ, và embedding.
- * Khoá đọc từ GEMINI_API_KEY trong configs/env.php, gửi qua header x-goog-api-key (không đưa vào URL).
+ * Cổng gọi mô hình cho trợ lý Poly AI: hội thoại nhiều lượt, đầu ra JSON theo lược đồ, và embedding.
+ * Nhà cung cấp chọn bằng LLM_PROVIDER trong configs/env.php: 'gemini' (mặc định) hoặc 'openrouter'.
+ * Gemini: khoá GEMINI_API_KEY, gửi qua header x-goog-api-key (không đưa vào URL).
  * Lỗi chi tiết chỉ ghi vào log, người dùng chỉ nhận thông báo chung.
  */
 final class GeminiClient
@@ -10,8 +13,23 @@ final class GeminiClient
     private const BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
     public const EMBED_MODEL = 'gemini-embedding-001';
 
+    /** Nhà cung cấp đang dùng: 'gemini' hoặc 'openrouter'. */
+    public static function provider(): string
+    {
+        return defined('LLM_PROVIDER') && LLM_PROVIDER === 'openrouter' ? 'openrouter' : 'gemini';
+    }
+
+    /** Tên model embedding đang dùng (đổi tên thì chỉ mục tự được tính lại). */
+    public static function embedModel(): string
+    {
+        return self::provider() === 'openrouter' ? OpenRouterClient::embedModel() : self::EMBED_MODEL;
+    }
+
     public static function configured(): bool
     {
+        if (self::provider() === 'openrouter') {
+            return OpenRouterClient::configured();
+        }
         return defined('GEMINI_API_KEY') && GEMINI_API_KEY !== '';
     }
 
@@ -27,6 +45,9 @@ final class GeminiClient
      */
     public static function chat(string $systemPrompt, array $history, string $userMessage): string
     {
+        if (self::provider() === 'openrouter') {
+            return OpenRouterClient::chat($systemPrompt, $history, $userMessage);
+        }
         $data = self::post(self::model() . ':generateContent', [
             'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
             'contents' => self::contents($history, $userMessage),
@@ -50,6 +71,9 @@ final class GeminiClient
      */
     public static function json(string $systemPrompt, string $userMessage, array $schema, array $history = []): array
     {
+        if (self::provider() === 'openrouter') {
+            return OpenRouterClient::json($systemPrompt, $userMessage, $schema, $history);
+        }
         $contents = self::contents($history, $userMessage);
         $data = self::post(self::model() . ':generateContent', [
             'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
@@ -74,11 +98,14 @@ final class GeminiClient
      * @param string[] $texts
      * @return float[][]
      */
-    public static function embed(array $texts, int $attempts = 3): array
+    public static function embed(array $texts, int $attempts = 3, int $batchSize = 20, int $pauseMicros = 1_500_000): array
     {
+        if (self::provider() === 'openrouter') {
+            return OpenRouterClient::embed($texts, $attempts, $batchSize, $pauseMicros);
+        }
         $vectors = [];
         // Lô nhỏ, nghỉ giữa các lô và thử lại khi vượt hạn mức theo phút (HTTP 429).
-        foreach (array_chunk($texts, 20) as $chunk) {
+        foreach (array_chunk($texts, $batchSize) as $chunk) {
             $requests = array_map(fn (string $t) => [
                 'model' => 'models/' . self::EMBED_MODEL,
                 'content' => ['parts' => [['text' => $t]]],
@@ -88,7 +115,7 @@ final class GeminiClient
             foreach ($data['embeddings'] ?? [] as $e) {
                 $vectors[] = array_map('floatval', $e['values'] ?? []);
             }
-            usleep(1_500_000);
+            usleep($pauseMicros);
         }
         if (count($vectors) !== count($texts)) {
             throw new RuntimeException('Số vector embedding không khớp.');
@@ -99,6 +126,9 @@ final class GeminiClient
     /** Vector cho một câu hỏi (dùng để so khớp với tài liệu). */
     public static function embedQuery(string $text): array
     {
+        if (self::provider() === 'openrouter') {
+            return OpenRouterClient::embedQuery($text);
+        }
         $data = self::withRetry(fn () => self::post(self::EMBED_MODEL . ':embedContent', [
             'model' => 'models/' . self::EMBED_MODEL,
             'content' => ['parts' => [['text' => $text]]],

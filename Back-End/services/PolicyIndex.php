@@ -10,8 +10,14 @@ require_once __DIR__ . '/PolicyFacts.php';
  */
 final class PolicyIndex
 {
-    /** Độ tương đồng tối thiểu (cosine) để một mục được coi là liên quan. */
-    public const MIN_SIMILARITY = 0.62;
+    /**
+     * Độ tương đồng tối thiểu (cosine) để một mục được coi là liên quan. Thang điểm khác nhau theo model:
+     * Gemini cho câu liên quan khoảng 0,7–0,9; Perplexity (OpenRouter) khoảng 0,6–0,7 với câu liên quan và dưới 0,4 với câu không liên quan.
+     */
+    public static function minSimilarity(): float
+    {
+        return GeminiClient::provider() === 'openrouter' ? 0.45 : 0.62;
+    }
 
     /**
      * Các mục liên quan nhất theo nghĩa, hoặc null nếu không dùng được embedding.
@@ -33,33 +39,16 @@ final class PolicyIndex
         }
         usort($scored, fn ($a, $b) => $b['score'] <=> $a['score']);
 
-        $picked = [];
-        $chars = 0;
-        foreach (array_slice($scored, 0, $max) as $item) {
-            if ($item['score'] < self::MIN_SIMILARITY) {
+        $order = [];
+        foreach ($scored as $item) {
+            if ($item['score'] < self::minSimilarity()) {
                 break;
             }
-            $s = $sections[$item['i']];
-            $len = mb_strlen($s['body']);
-            if ($chars + $len > $maxChars) {
-                $s['body'] = mb_substr($s['body'], 0, max(0, $maxChars - $chars));
-                $len = mb_strlen($s['body']);
-            }
-            if ($len === 0) {
-                break;
-            }
-            $picked[] = $s;
-            $chars += $len;
+            $order[] = $item['i'];
         }
-        return $picked;
+        return PolicyKnowledge::fill($sections, $order, $max, $maxChars);
     }
 
-    /**
-     * Vector cho từng mục, tính một lần rồi lưu vào storage/policy_index.json.
-     * Khoá theo nội dung mục và tên mô hình, nên đổi tài liệu thì tự tính lại.
-     * @return float[][]
-     * @throws RuntimeException khi không gọi được embedding
-     */
     /** Tài liệu chung cho trợ lý: SRS, README và quy tắc công khai sinh từ code (không có dữ liệu cá nhân). */
     public static function corpus(): array
     {
@@ -69,6 +58,38 @@ final class PolicyIndex
             PolicyFacts::sections()
         );
     }
+
+    /**
+     * Chỉ mục có khớp với tài liệu hiện tại không. Không gọi API: chỉ so khoá nội dung.
+     * Dùng cho script kiểm tra trước khi triển khai và cho kiểm thử.
+     * @return array{has_cache: bool, fresh: bool}
+     */
+    public static function status(array $sections): array
+    {
+        $file = self::storageFile();
+        if (!is_file($file)) {
+            return ['has_cache' => false, 'fresh' => false];
+        }
+        $cached = json_decode((string) file_get_contents($file), true);
+        $fresh = is_array($cached)
+            && ($cached['key'] ?? null) === self::keyFor($sections)
+            && count($cached['vectors'] ?? []) === count($sections);
+        return ['has_cache' => true, 'fresh' => $fresh];
+    }
+
+    /** Khoá theo tên mô hình và nội dung từng mục: đổi tài liệu thì khoá đổi. */
+    private static function keyFor(array $sections): string
+    {
+        $texts = array_map(fn (array $s) => $s['title'] . "\n" . $s['body'], $sections);
+        return hash('sha256', GeminiClient::embedModel() . "\n" . implode("\n\x1e", $texts));
+    }
+
+    /**
+     * Vector cho từng mục, tính một lần rồi lưu vào storage/policy_index.json.
+     * Khoá theo nội dung mục và tên mô hình, nên đổi tài liệu thì tự tính lại.
+     * @return float[][]
+     * @throws RuntimeException khi không gọi được embedding
+     */
 
     /** Xây sẵn bộ nhớ đệm (dùng bởi script CLI, có thời gian thử lại dài hơn khi bị giới hạn tốc độ). */
     public static function build(array $sections, int $attempts = 8): void
@@ -80,7 +101,7 @@ final class PolicyIndex
     private static function index(array $sections, bool $allowBuild = true, int $attempts = 3): array
     {
         $texts = array_map(fn (array $s) => $s['title'] . "\n" . $s['body'], $sections);
-        $key = hash('sha256', GeminiClient::EMBED_MODEL . "\n" . implode("\n\x1e", $texts));
+        $key = self::keyFor($sections);
         $file = self::storageFile();
 
         if (is_file($file)) {
@@ -93,7 +114,10 @@ final class PolicyIndex
         if (!$allowBuild) {
             throw new RuntimeException("Chỉ mục tìm kiếm chưa được cập nhật. Chạy: php Back-End/database/build_policy_index.php");
         }
-        $vectors = GeminiClient::embed($texts, $attempts);
+        // Khi xây bằng CLI: lô nhỏ và nghỉ lâu hơn để không vượt hạn mức theo phút của embedding.
+        $vectors = $allowBuild
+            ? GeminiClient::embed($texts, $attempts, 4, 8_000_000)
+            : GeminiClient::embed($texts, $attempts);
         if (!is_dir(dirname($file))) {
             @mkdir(dirname($file), 0775, true);
         }

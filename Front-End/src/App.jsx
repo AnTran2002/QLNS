@@ -19,6 +19,7 @@ import {
   UserRound,
   Users,
   UsersRound,
+  MessageSquareText,
   Wallet,
 } from "lucide-react";
 import { ShimmeringText } from "@/components/animate-ui/primitives/texts/shimmering";
@@ -35,6 +36,7 @@ import OvertimeReviewPage from "@/pages/admin/overtime-review";
 import RemoteWorkPage from "@/pages/employee/remote-work";
 import RemoteReviewPage from "@/pages/admin/remote-review";
 import OfficeNetworksPage from "@/pages/admin/office-networks";
+import ChatFeedbackPage from "@/pages/admin/chat-feedback";
 import FaceAttendancePage from "@/pages/employee/face-attendance";
 
 // Mỗi trang tách thành chunk riêng để chỉ tải khi người dùng mở khu vực tương ứng.
@@ -81,6 +83,10 @@ const HR_NAV = [
       { to: "/nhan-su/tu-xa", label: "Từ xa & công tác", icon: Briefcase },
       { to: "/nhan-su/mang-van-phong", label: "Mạng văn phòng", icon: Wifi },
     ],
+  },
+  {
+    label: "Trợ lý",
+    items: [{ to: "/nhan-su/phan-hoi-poly", label: "Phản hồi Poly AI", icon: MessageSquareText }],
   },
 ];
 
@@ -132,6 +138,15 @@ function FullScreenLoader() {
   );
 }
 
+/** Chỉ cần đăng nhập (dùng cho trang tự đổi mật khẩu, mọi vai trò đều vào được). */
+function RequireLogin({ children }) {
+  const { user, isLoading } = useAuth();
+  const location = useLocation();
+  if (isLoading) return <FullScreenLoader />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return children;
+}
+
 /** Chặn truy cập theo quyền nghiệp vụ từ API phiên đăng nhập. */
 function RequireRole({ role, children }) {
   const { user, isLoading, error, retry } = useAuth();
@@ -169,6 +184,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+      <Route path="/doi-mat-khau" element={<RequireLogin><ChangePasswordPage voluntary /></RequireLogin>} />
 
       <Route path="/nhan-su" element={<RequireRole role="HR"><AdminShell groups={HR_NAV} title="Nhân sự" subtitle="Quản lý nhân sự" searchLabel="Tìm trang, nhân viên…" /></RequireRole>}>
         <Route index element={<HrOverviewPage />} />
@@ -179,6 +195,7 @@ export function AppRoutes() {
         <Route path="lam-them" element={<OvertimeReviewPage />} />
         <Route path="tu-xa" element={<RemoteReviewPage />} />
         <Route path="mang-van-phong" element={<OfficeNetworksPage />} />
+        <Route path="phan-hoi-poly" element={<ChatFeedbackPage />} />
         <Route path="hop-dong" element={<ContractsPage />} />
       </Route>
 

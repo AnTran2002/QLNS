@@ -8,6 +8,8 @@ final class PasswordPolicy
 {
     public const MIN_LENGTH = 8;
     public const MAX_LENGTH = 72; // giới hạn của bcrypt
+    /** Mật khẩu ban đầu của mọi tài khoản mới (khi duyệt hợp đồng). Nhân viên phải đổi ở lần đăng nhập đầu. */
+    public const INITIAL_PASSWORD = '123456';
 
     /** Trả về thông báo lỗi, hoặc null nếu mật khẩu mới hợp lệ. */
     public static function validateNew(string $newPassword, string $currentPassword): ?string
