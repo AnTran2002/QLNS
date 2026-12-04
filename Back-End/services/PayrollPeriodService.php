@@ -67,6 +67,9 @@ class PayrollPeriodService
             if ($period['status'] !== 'DRAFT') {
                 throw new PayrollPeriodException(409, 'Chỉ được khóa kỳ lương ở trạng thái DRAFT');
             }
+            if ($blocked = PayrollPeriodPolicy::lockBlockedReason($period['month_year'], date('Y-m-d'))) {
+                throw new PayrollPeriodException(409, $blocked);
+            }
 
             $rows = $this->payrollModel->getAttendanceRows($periodId);
             if ($rows === []) {

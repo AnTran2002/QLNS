@@ -151,13 +151,25 @@ class ContractAddendumModel extends BaseModel
     }
 
     /** Chấm dứt hợp đồng và chuyển hồ sơ nhân viên sang "Đã thôi việc" (trong transaction do controller mở). */
-    public function terminate(int $contractId, int $userId, string $date, string $reason, int $actor): void
+    /** Chấm dứt hợp đồng kèm biên bản đã ký: tên file, đường dẫn và xác nhận chữ ký của hai bên (migration 029). */
+    public function terminate(int $contractId, int $userId, string $date, string $reason, int $actor, array $minutes): void
     {
         $this->db->prepare(
             "UPDATE contracts
-             SET status = 'TERMINATED', termination_date = :date, termination_reason = :reason, terminated_by = :actor
+             SET status = 'TERMINATED', termination_date = :date, termination_reason = :reason, terminated_by = :actor,
+                 termination_minutes_filename = :mname, termination_minutes_path = :mpath,
+                 termination_signed_by_company = :scomp, termination_signed_by_employee = :semp
              WHERE id = :id"
-        )->execute(['date' => $date, 'reason' => $reason, 'actor' => $actor, 'id' => $contractId]);
+        )->execute([
+            'date' => $date,
+            'reason' => $reason,
+            'actor' => $actor,
+            'mname' => $minutes['filename'],
+            'mpath' => $minutes['path'],
+            'scomp' => $minutes['company_signed'] ? 1 : 0,
+            'semp' => $minutes['employee_signed'] ? 1 : 0,
+            'id' => $contractId,
+        ]);
 
         $this->db->prepare("UPDATE users SET status = 'Đã thôi việc' WHERE id = :id")
             ->execute(['id' => $userId]);

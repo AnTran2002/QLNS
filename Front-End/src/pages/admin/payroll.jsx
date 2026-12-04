@@ -356,15 +356,15 @@ export default function PayrollPage() {
                                   <FileText />
                                 </Button>
                               )}
-                              {editable && employee && (
+                              {editable && employee && !item && (
                                 <Button
-                                  variant={item ? "ghost" : "secondary"}
+                                  variant="secondary"
                                   size="sm"
                                   disabled={!employee.contract_id}
                                   title={employee.contract_id ? undefined : "Nhân viên chưa có hợp đồng"}
                                   onClick={() => setTarget({ employee, item })}
                                 >
-                                  <Calculator /> <span className="max-sm:sr-only">{item ? "Tính lại" : "Tính"}</span>
+                                  <Calculator /> <span className="max-sm:sr-only">Tính</span>
                                 </Button>
                               )}
                             </div>

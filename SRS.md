@@ -373,7 +373,7 @@ ACCOUNTANT xem danh sách nhân viên cùng dữ liệu công/OT của một k�
 
 ### FR-07.2
 
-Ngày công được hệ thống tổng hợp từ các bản ghi chấm công theo ngày có trạng thái `PRESENT`, `LATE` hoặc `REMOTE` và đã hoàn thành đủ giờ vào và giờ ra (công tác tính đủ ngày công theo quy định 8 giờ). Đi muộn (`LATE`, chấm vào từ 08:31 đến 09:30) bị trừ lương theo phút: từ 1 đến 30 phút trừ 0,5 giờ lương; từ 31 đến 60 phút trừ 1 giờ lương (lương giờ = lương chính chia số ngày công chuẩn, rồi chia 8). Ngày vẫn được tính 1 công; khoản trừ hiển thị riêng trong phiếu lương. ACCOUNTANT không nhập giờ OT thủ công, kể cả trên lưới hoặc qua file Excel. Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt (FR-07.10); ngày công không thể chỉnh sửa thủ công.
+Ngày công được hệ thống tổng hợp từ các bản ghi chấm công theo ngày có trạng thái `PRESENT`, `LATE` hoặc `REMOTE` và đã hoàn thành đủ giờ vào và giờ ra (công tác tính đủ ngày công theo quy định 8 giờ). Nhắc chấm công tự động (`database/attendance_reminder.php`, chạy vào ngày làm việc): lúc 08:15 nhắc chấm vào cho nhân viên chưa có giờ vào và không nghỉ phép/công tác; lúc 17:15 nhắc chấm ra cho nhân viên đã chấm vào nhưng chưa chấm ra. Thông báo vào mục Thông báo, mỗi loại nhắc chỉ một lần mỗi ngày. Đi muộn (`LATE`, chấm vào từ 08:31 đến 09:30) bị trừ lương theo phút: từ 1 đến 30 phút trừ 0,5 giờ lương; từ 31 đến 60 phút trừ 1 giờ lương (lương giờ = lương chính chia số ngày công chuẩn, rồi chia 8). Ngày vẫn được tính 1 công; khoản trừ hiển thị riêng trong phiếu lương. ACCOUNTANT không nhập giờ OT thủ công, kể cả trên lưới hoặc qua file Excel. Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt (FR-07.10); ngày công không thể chỉnh sửa thủ công.
 
 ### FR-07.3
 
@@ -562,7 +562,7 @@ Kỳ `LOCKED` và `PAID` không được mở lại. Sai sót được sửa b�
 
 ### FR-10.1
 
-ACCOUNTANT chỉ được khóa kỳ ở trạng thái `DRAFT`.
+ACCOUNTANT chỉ được khóa kỳ ở trạng thái `DRAFT`, và chỉ khi kỳ lương đã kết thúc: từ ngày 01 của tháng sau trở đi (HTTP 409). Trong tháng của kỳ không khóa được, dù đã tính lương.
 
 ### FR-10.2
 
@@ -884,7 +884,7 @@ HR xem danh sách hợp đồng xác định thời hạn đang hiệu lực đ�
 
 ### FR-18.3 Chấm dứt hợp đồng
 
-HR chấm dứt hợp đồng với ngày chấm dứt và lý do 10–500 ký tự (`contracts/terminate`). Hợp đồng chuyển `status = TERMINATED`, hồ sơ nhân viên chuyển "Đã thôi việc" và nhân viên nhận thông báo. Hợp đồng đã chấm dứt không lập phụ lục được nữa. Khi tính lương, nhân viên có hợp đồng chấm dứt trước đầu kỳ bị loại khỏi kỳ; nghỉ giữa tháng vẫn được tính theo ngày công thực tế.
+HR chấm dứt hợp đồng với ngày chấm dứt và lý do 10–500 ký tự (`contracts/terminate`). Bắt buộc có **biên bản chấm dứt đã ký** (file PDF, JPG hoặc PNG, tối đa 10 MB) và hai xác nhận: biên bản đã có chữ ký của công ty, và đã có chữ ký của người lao động. Thiếu bất kỳ điều kiện nào thì từ chối (HTTP 422) và không chấm dứt. File và hai xác nhận được lưu trên hợp đồng (migration 029) để đối chiếu; hệ thống không tự xác minh chữ ký. Hợp đồng chuyển `status = TERMINATED`, hồ sơ nhân viên chuyển "Đã thôi việc" và nhân viên nhận thông báo. Hợp đồng đã chấm dứt không lập phụ lục được nữa. Khi tính lương, nhân viên có hợp đồng chấm dứt trước đầu kỳ bị loại khỏi kỳ; nghỉ giữa tháng vẫn được tính theo ngày công thực tế.
 
 ### FR-18.4 Phụ lục hợp đồng
 

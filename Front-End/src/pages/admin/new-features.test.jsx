@@ -159,13 +159,29 @@ describe("Hợp đồng: cảnh báo và chấm dứt", () => {
     renderWithClient(<TerminateDialog contract={{ id: 13, full_name: "Phạm Minh Test", employee_code: "TEST01" }} onOpenChange={() => {}} />);
     fireEvent.change(screen.getByLabelText("Ngày chấm dứt"), { target: { value: "2026-12-01" } });
     await user.type(screen.getByLabelText("Lý do"), "Kết thúc thử việc theo thoả thuận");
+    const file = new File(["%PDF-1.4"], "bien-ban.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText(/Biên bản chấm dứt đã ký/), file);
+    await user.click(screen.getByLabelText("Biên bản đã có chữ ký của công ty"));
+    await user.click(screen.getByLabelText("Biên bản đã có chữ ký của người lao động"));
     await user.click(screen.getByRole("button", { name: "Chấm dứt" }));
-    await waitFor(() =>
-      expect(api.terminateContract).toHaveBeenCalledWith({
-        contract_id: 13,
-        termination_date: "2026-12-01",
-        reason: "Kết thúc thử việc theo thoả thuận",
-      }),
-    );
+    await waitFor(() => expect(api.terminateContract).toHaveBeenCalledTimes(1));
+    const form = api.terminateContract.mock.calls[0][0];
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.get("contract_id")).toBe("13");
+    expect(form.get("termination_date")).toBe("2026-12-01");
+    expect(form.get("signed_by_company")).toBe("1");
+    expect(form.get("signed_by_employee")).toBe("1");
+    expect(form.get("minutes")).toBeInstanceOf(File);
+  });
+
+  it("không gửi chấm dứt khi chưa có biên bản đã ký của cả hai bên", async () => {
+    const user = userEvent.setup();
+    api.terminateContract.mockClear();
+    renderWithClient(<TerminateDialog contract={{ id: 13, full_name: "Phạm Minh Test", employee_code: "TEST01" }} onOpenChange={() => {}} />);
+    fireEvent.change(screen.getByLabelText("Ngày chấm dứt"), { target: { value: "2026-12-01" } });
+    await user.type(screen.getByLabelText("Lý do"), "Kết thúc thử việc theo thoả thuận");
+    await user.click(screen.getByRole("button", { name: "Chấm dứt" }));
+    expect(api.terminateContract).not.toHaveBeenCalled();
+    expect(await screen.findByText("Cần tải lên biên bản chấm dứt hợp đồng đã ký")).toBeInTheDocument();
   });
 });

@@ -231,6 +231,16 @@ check('làm từ xa chỉ có giờ vào → chưa tính ngày công', Attendanc
 check('làm từ xa đủ giờ vào và giờ ra → tính ngày công', AttendanceDayPolicy::countsAsWorked('REMOTE', '08:04:39', '18:00:00'), true);
 check('công tác không cần giờ vào/ra → tính đủ ngày công', AttendanceDayPolicy::countsAsWorked('BUSINESS_TRIP', null, null), true);
 check('nghỉ phép không tính ngày công', AttendanceDayPolicy::countsAsWorked('LEAVE', null, null), false);
+require $services . 'TerminationMinutesPolicy.php';
+check('chấm dứt không có biên bản → bị từ chối', TerminationMinutesPolicy::validate(null, true, true) !== null, true);
+check('biên bản thiếu chữ ký công ty → bị từ chối', TerminationMinutesPolicy::validate(['error' => 0, 'size' => 100, 'name' => 'bb.pdf'], false, true) !== null, true);
+check('biên bản thiếu chữ ký người lao động → bị từ chối', TerminationMinutesPolicy::validate(['error' => 0, 'size' => 100, 'name' => 'bb.pdf'], true, false) !== null, true);
+check('biên bản sai định dạng (.docx) → bị từ chối', TerminationMinutesPolicy::validate(['error' => 0, 'size' => 100, 'name' => 'bb.docx'], true, true) !== null, true);
+check('biên bản quá 10 MB → bị từ chối', TerminationMinutesPolicy::validate(['error' => 0, 'size' => 11 * 1024 * 1024, 'name' => 'bb.pdf'], true, true) !== null, true);
+check('biên bản PDF đủ chữ ký hai bên → hợp lệ', TerminationMinutesPolicy::validate(['error' => 0, 'size' => 100, 'name' => 'bb.pdf'], true, true), null);
+check('khoá sổ kỳ 12 khi đang trong tháng 12 → bị chặn', PayrollPeriodPolicy::lockBlockedReason('2026-12', '2026-12-03') !== null, true);
+check('khoá sổ kỳ 12 vào ngày cuối tháng 12 → vẫn bị chặn', PayrollPeriodPolicy::lockBlockedReason('2026-12', '2026-12-31') !== null, true);
+check('khoá sổ kỳ 12 từ ngày 01/01/2027 → được phép', PayrollPeriodPolicy::lockBlockedReason('2026-12', '2027-01-01'), null);
 check('vào đúng 08:30 không trừ giờ lương', AttendanceDayPolicy::lateDeductionHours('08:30:00'), 0.0);
 check('muộn 1 phút (08:31) trừ 0,5 giờ', AttendanceDayPolicy::lateDeductionHours('08:31:00'), 0.5);
 check('muộn 30 phút (09:00) trừ 0,5 giờ', AttendanceDayPolicy::lateDeductionHours('09:00:00'), 0.5);

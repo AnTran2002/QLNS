@@ -4,6 +4,8 @@ require_once __DIR__ . '/../services/ContractSalaryAdjustmentPolicy.php';
 require_once __DIR__ . '/../services/ContractAllowance.php';
 require_once __DIR__ . '/../services/ContractAddendumPolicy.php';
 require_once __DIR__ . '/../services/ContractRenewalPolicy.php';
+require_once __DIR__ . '/../services/TerminationMinutesPolicy.php';
+require_once __DIR__ . '/../services/ContractIntake.php';
 
 class ContractController
 {
@@ -114,7 +116,8 @@ class ContractController
         if (!require_method('POST') || !require_permission('HR')) {
             return;
         }
-        $input = read_json_body() ?? [];
+        // Gửi dạng multipart (có file biên bản) hoặc JSON (không kèm biên bản: sẽ bị từ chối).
+        $input = !empty($_POST) ? $_POST : (read_json_body() ?? []);
         $contractId = filter_var($input['contract_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($contractId === false) {
             return json_response(400, null, 'contract_id phải là số nguyên dương');
@@ -130,6 +133,14 @@ class ContractController
             return json_response(422, null, 'Lý do chấm dứt cần từ 10 đến 500 ký tự');
         }
 
+        // Biên bản chấm dứt đã ký của cả hai bên là bắt buộc.
+        $companySigned = in_array((string) ($input['signed_by_company'] ?? ''), ['1', 'true'], true);
+        $employeeSigned = in_array((string) ($input['signed_by_employee'] ?? ''), ['1', 'true'], true);
+        $minutesFile = $_FILES['minutes'] ?? null;
+        if ($error = TerminationMinutesPolicy::validate($minutesFile, $companySigned, $employeeSigned)) {
+            return json_response(422, null, $error);
+        }
+
         $model = new ContractAddendumModel();
         $state = $model->contractState((int) $contractId);
         if (!$state) {
@@ -138,10 +149,20 @@ class ContractController
         if ($state['status'] === 'TERMINATED') {
             return json_response(409, null, 'Hợp đồng đã được chấm dứt trước đó');
         }
+        try {
+            [$minutesName, $minutesPath] = ContractIntake::storeScan($minutesFile);
+        } catch (ContractIntakeException $e) {
+            return json_response($e->getCode() ?: 422, null, $e->getMessage());
+        }
 
         try {
             $model->beginTransaction();
-            $model->terminate((int) $contractId, (int) $state['user_id'], $date, $reason, (int) $_SESSION['user_id']);
+            $model->terminate((int) $contractId, (int) $state['user_id'], $date, $reason, (int) $_SESSION['user_id'], [
+                'filename' => $minutesName,
+                'path' => $minutesPath,
+                'company_signed' => $companySigned,
+                'employee_signed' => $employeeSigned,
+            ]);
             $model->commit();
         } catch (PDOException $e) {
             $model->rollBack();

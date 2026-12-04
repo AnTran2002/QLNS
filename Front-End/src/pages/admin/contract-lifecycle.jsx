@@ -37,10 +37,13 @@ export function TerminateDialog({ contract, onOpenChange }) {
   const today = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(today);
   const [reason, setReason] = useState("");
+  const [minutes, setMinutes] = useState(null);
+  const [companySigned, setCompanySigned] = useState(false);
+  const [employeeSigned, setEmployeeSigned] = useState(false);
   const [error, setError] = useState("");
 
   const mutation = useMutation({
-    mutationFn: (data) => api.terminateContract(data),
+    mutationFn: (form) => api.terminateContract(form),
     onSuccess: () => {
       toast.success("Đã chấm dứt hợp đồng");
       queryClient.invalidateQueries({ queryKey: ["contracts"] });
@@ -56,7 +59,16 @@ export function TerminateDialog({ contract, onOpenChange }) {
     if (!date) return setError("Chọn ngày chấm dứt");
     const msg = reasonError(reason);
     if (msg) return setError(msg);
-    mutation.mutate({ contract_id: contract.id, termination_date: date, reason: reason.trim() });
+    if (!minutes) return setError("Cần tải lên biên bản chấm dứt hợp đồng đã ký");
+    if (!companySigned || !employeeSigned) return setError("Xác nhận biên bản đã có chữ ký của cả công ty và người lao động");
+    const form = new FormData();
+    form.append("contract_id", String(contract.id));
+    form.append("termination_date", date);
+    form.append("reason", reason.trim());
+    form.append("signed_by_company", companySigned ? "1" : "0");
+    form.append("signed_by_employee", employeeSigned ? "1" : "0");
+    form.append("minutes", minutes);
+    mutation.mutate(form);
   }
 
   return (
@@ -79,6 +91,20 @@ export function TerminateDialog({ contract, onOpenChange }) {
           <div className="grid gap-2">
             <Label htmlFor="terminate-reason">Lý do</Label>
             <Textarea id="terminate-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`Từ ${REASON_MIN} đến ${REASON_MAX} ký tự`} />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="terminate-minutes">Biên bản chấm dứt đã ký (PDF, JPG hoặc PNG, tối đa 10 MB)</Label>
+            <Input id="terminate-minutes" type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setMinutes(e.target.files?.[0] ?? null)} />
+          </div>
+          <div className="grid gap-2 text-sm">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1" checked={companySigned} onChange={(e) => setCompanySigned(e.target.checked)} />
+              <span>Biên bản đã có chữ ký của công ty</span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1" checked={employeeSigned} onChange={(e) => setEmployeeSigned(e.target.checked)} />
+              <span>Biên bản đã có chữ ký của người lao động</span>
+            </label>
           </div>
           <FormError message={error} />
           <DialogFooter>

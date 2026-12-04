@@ -130,7 +130,7 @@ final class PersonalAnswers
             self::INTENT_ATTENDANCE => self::attendance($db, $userId, $month),
             self::INTENT_LEAVE => self::leave($db, $userId),
             self::INTENT_PAYSLIP => self::payslip($db, $userId),
-            self::INTENT_INCOME => self::income($db, $userId, $month),
+            self::INTENT_INCOME => self::income($db, $userId, $month, $question),
             self::INTENT_CONTRACT => self::contract($db, $userId),
             self::INTENT_TEAM => self::team($db, $userId),
             self::INTENT_OT => self::ot($db, $userId, $month),
@@ -192,7 +192,7 @@ final class PersonalAnswers
     /**
      * Thu nhập của tháng: nếu kỳ đã chi thì trả số đã chi; nếu chưa thì trả số tạm tính theo cùng cách với màn hình lương.
      */
-    private static function income(PDO $db, int $userId, string $month): string
+    private static function income(PDO $db, int $userId, string $month, string $question = ""): string
     {
         $stmt = $db->prepare(
             "SELECT pp.status, pi.gross_salary, pi.net_salary
@@ -217,7 +217,19 @@ final class PersonalAnswers
             return "Tháng {$label} chưa có hợp đồng lương để tính thu nhập của bạn. Liên hệ HR.";
         }
         $inputs = new PayrollInputs($month);
-        $calc = $inputs->calculate($row, $inputs->standardDays(), $inputs->otHours($userId));
+        $standardDays = $inputs->standardDays();
+        $otHours = $inputs->otHours($userId);
+        // Câu hỏi về ước lượng đến cuối tháng: cộng thêm các ngày làm việc còn lại, cùng cách với Tổng quan.
+        if (self::asksMonthEnd($question)) {
+            $calc = $inputs->calculate($row, $standardDays, $otHours, $inputs->remainingWorkdays());
+            return sprintf(
+                'Ước lượng thu nhập tháng %s đến cuối tháng (cộng thêm các ngày làm việc còn lại): lương gross khoảng %s đồng, thực nhận khoảng %s đồng. Đây là số ước lượng; số chính thức theo phiếu lương khi kỳ được chốt.',
+                $label,
+                number_format((float) $calc['gross_salary'], 0, ',', '.'),
+                number_format((float) $calc['net_salary'], 0, ',', '.')
+            );
+        }
+        $calc = $inputs->calculate($row, $standardDays, $otHours);
         return sprintf(
             'Tháng %s (tính đến %s), thu nhập tạm tính: lương gross %s đồng, thực nhận %s đồng. Đây là số tạm tính; số chính thức theo phiếu lương khi kỳ được chốt.',
             $label,
@@ -225,6 +237,12 @@ final class PersonalAnswers
             number_format((float) $calc['gross_salary'], 0, ',', '.'),
             number_format((float) $calc['net_salary'], 0, ',', '.')
         );
+    }
+
+    /** Câu hỏi có yêu cầu ước lượng đến cuối tháng không (ví dụ "tới ngày 31/12", "cuối tháng", "dự kiến"). */
+    private static function asksMonthEnd(string $question): bool
+    {
+        return (bool) preg_match('/cuối tháng|hết tháng|(đến|tới|cho đến)\s*(ngày\s*)?(31|30|28|29)\b|dự kiến|ước (lượng|tính)/u', mb_strtolower($question));
     }
 
     /** Danh sách HR để liên hệ: chỉ tên, chức danh, phòng ban (không có lương, email hay điện thoại). */
@@ -396,11 +414,33 @@ Bạn có thể liên hệ trực tiếp với một trong các bạn này hoặ
         );
         $stmt->execute(['u' => $userId]);
         $r = $stmt->fetch();
-        if (!$r) {
-            return 'Hiện chưa có phiếu lương đã chi trả cho bạn. Xem thêm ở mục Phiếu lương khi có kỳ lương được chi.';
+
+        // Phiếu của tháng hiện tại (đang nháp, chưa chốt) nếu đã có, để không trả nhầm kỳ cũ khi người dùng hỏi "hiện tại".
+        $current = date('Y-m');
+        $draft = $db->prepare(
+            "SELECT pp.status, pi.gross_salary, pi.net_salary
+             FROM payroll_items pi JOIN payroll_periods pp ON pp.id = pi.period_id
+             WHERE pi.user_id = :u AND pp.month_year = :m"
+        );
+        $draft->execute(['u' => $userId, 'm' => $current]);
+        $d = $draft->fetch();
+        $draftText = '';
+        if ($d && $d['status'] !== 'PAID') {
+            $draftText = sprintf(
+                'Phiếu lương tháng %s đang ở trạng thái nháp, chưa chốt: lương gross %s đồng, thực nhận %s đồng (số tạm, có thể thay đổi). ',
+                self::monthLabel($current),
+                number_format((float) $d['gross_salary'], 0, ',', '.'),
+                number_format((float) $d['net_salary'], 0, ',', '.')
+            );
         }
-        return sprintf(
-            'Phiếu lương gần nhất đã chi trả là kỳ %s: lương gross %s đồng, thực nhận %s đồng. Chi tiết xem ở mục Phiếu lương.',
+
+        if (!$r) {
+            return $draftText !== ''
+                ? $draftText . 'Chưa có kỳ lương nào đã chi trả cho bạn.'
+                : 'Hiện chưa có phiếu lương đã chi trả cho bạn. Xem thêm ở mục Phiếu lương khi có kỳ lương được chi.';
+        }
+        return $draftText . sprintf(
+            'Phiếu lương đã chi trả gần nhất là kỳ %s: lương gross %s đồng, thực nhận %s đồng. Chi tiết xem ở mục Phiếu lương.',
             self::monthLabel($r['month_year']),
             number_format((float) $r['gross_salary'], 0, ',', '.'),
             number_format((float) $r['net_salary'], 0, ',', '.')
