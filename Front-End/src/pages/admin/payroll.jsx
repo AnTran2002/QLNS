@@ -178,6 +178,16 @@ export default function PayrollPage() {
     },
     onError: (err) => toast.error(err.message),
   });
+  // Khoá sổ chỉ khi kỳ đã kết thúc: từ ngày 01 của tháng sau (cùng quy tắc với PayrollPeriodPolicy::lockBlockedReason).
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  let lockBlockedReason = null;
+  if (period && period.month_year >= currentMonth) {
+    const [year, month] = period.month_year.split("-").map(Number);
+    const nextMonth = month === 12 ? 1 : month + 1;
+    const nextYear = month === 12 ? year + 1 : year;
+    lockBlockedReason = `Chỉ khoá sổ được từ ngày 01/${String(nextMonth).padStart(2, "0")}/${nextYear}, sau khi kỳ ${String(month).padStart(2, "0")}/${year} kết thúc.`;
+  }
   const confirmStatus = (action) => {
     const message = action === "pay"
       ? "Xác nhận đã chuyển khoản xong cho toàn bộ kỳ lương này? Sau khi xác nhận, kỳ lương chuyển sang Đã chi trả."
@@ -213,7 +223,7 @@ export default function PayrollPage() {
               </Button>
             )}
             {period?.status === "DRAFT" && items.length > 0 && (
-              <Button size="sm" onClick={() => confirmStatus("lock")} disabled={statusMutation.isPending}>
+              <Button size="sm" onClick={() => confirmStatus("lock")} disabled={statusMutation.isPending || Boolean(lockBlockedReason)} title={lockBlockedReason ?? undefined}>
                 {statusMutation.isPending ? <Loader2 className="animate-spin" /> : <Lock />} Khoá sổ
               </Button>
             )}
