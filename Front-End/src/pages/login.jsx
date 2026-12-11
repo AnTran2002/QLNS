@@ -170,6 +170,20 @@ export default function LoginPage() {
                 </form>
               </CardContent>
 
+              <CardFooter className="flex-col items-start gap-3 border-t border-border/60 pt-5">
+                <div>
+                  <p className="text-[13px] font-semibold">Chưa có tài khoản?</p>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
+                    Tài khoản được bộ phận Nhân sự tạo sau khi duyệt hồ sơ hợp đồng. Hãy liên hệ Nhân sự để được hướng dẫn đăng ký.
+                  </p>
+                </div>
+                <ol className="list-inside list-decimal space-y-1 text-[12px] leading-relaxed text-muted-foreground">
+                  <li>Nhận mã nhân viên và mật khẩu tạm từ Nhân sự.</li>
+                  <li>Đăng nhập bằng mã nhân viên hoặc email công ty.</li>
+                  <li>Đổi mật khẩu tạm ở lần đăng nhập đầu tiên.</li>
+                </ol>
+              </CardFooter>
+
               {import.meta.env.DEV && (
                 <CardFooter className="flex-col gap-2 border-t border-border/60 pt-5 text-[12.5px] text-muted-foreground">
                   <p>Tài khoản mẫu · chỉ hiện khi chạy dev · mật khẩu <span className="font-mono text-foreground">123456</span></p>
