@@ -1,10 +1,11 @@
--- Bo sung 5 nhan vien demo vao database QLNS hien tai.
+-- Bo sung nhan vien demo NV006-NV010 va NV012-NV016 vao database QLNS hien tai.
 -- Yeu cau da chay cac migration 001_employee_profile.sql,
 -- 002_payroll_period_unique_month.sql va 003_user_bank_accounts.sql.
 -- Du lieu duoc lien ket bang employee_code va month_year, khong hard-code ID.
 -- Co the chay lai: cac INSERT deu bo qua ban ghi da ton tai va khong xoa du lieu.
 -- Tai khoan ngan hang bat dau bang 000 la du lieu gia, khong dung thanh toan that.
--- Mat khau cac tai khoan NV006-NV010: 123456.
+-- Mat khau cac tai khoan NV006-NV010 va NV012-NV016: 123456.
+-- Luong hop dong mau tang 10%; du lieu luong cac ky da chi tra duoc giu nguyen.
 
 USE `qlns`;
 SET NAMES utf8mb4;
@@ -29,7 +30,17 @@ VALUES
   ('NV009', 'Đỗ Anh Tuấn', 'tuan.do@company.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
    'EMPLOYEE', 'Kinh doanh', 'Chuyên viên kinh doanh', 'Nhân viên chính thức', '2026-05-01', 'DEMO MB Bank', 'DO ANH TUAN', '000000000009'),
   ('NV010', 'Bùi Thảo Linh', 'linh.bui@company.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
-   'EMPLOYEE', 'Thiết kế', 'Graphic Designer', 'Nhân viên chính thức', '2026-06-01', 'DEMO Agribank', 'BUI THAO LINH', '000000000010');
+   'EMPLOYEE', 'Thiết kế', 'Graphic Designer', 'Nhân viên chính thức', '2026-06-01', 'DEMO Agribank', 'BUI THAO LINH', '000000000010'),
+  ('NV012', 'Trần Minh Khoa', 'khoa.tran12@peopleos.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
+   'EMPLOYEE', 'Kỹ thuật', 'Backend Developer', 'Nhân viên chính thức', '2026-11-18', 'DEMO VCB', 'TRAN MINH KHOA', '000000000012'),
+  ('NV013', 'Nguyễn Thảo Vy', 'vy.nguyen13@peopleos.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
+   'EMPLOYEE', 'Kinh doanh', 'Chuyên viên kinh doanh', 'Nhân viên chính thức', '2026-11-24', 'DEMO BIDV', 'NGUYEN THAO VY', '000000000013'),
+  ('NV014', 'Lê Quốc Huy', 'huy.le14@peopleos.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
+   'EMPLOYEE', 'Kế toán', 'Chuyên viên kế toán', 'Nhân viên chính thức', '2026-12-01', 'DEMO VietinBank', 'LE QUOC HUY', '000000000014'),
+  ('NV015', 'Phạm Mỹ Linh', 'linh.pham15@peopleos.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
+   'EMPLOYEE', 'Thiết kế', 'Product Designer', 'Thử việc', '2026-12-05', 'DEMO MB Bank', 'PHAM MY LINH', '000000000015'),
+  ('NV016', 'Võ Thanh Tùng', 'tung.vo16@peopleos.vn', '$2y$10$WDXNiAoLGP1XcDr1pAbUyeP2RKJCYkShTzRYS6Dr4DAZ2T/8OI2tO',
+   'EMPLOYEE', 'Vận hành', 'Chuyên viên vận hành', 'Nhân viên chính thức', '2026-12-10', 'DEMO Agribank', 'VO THANH TUNG', '000000000016');
 
 -- Hop dong; chi them khi dung tai khoan demo va chua co hop dong nao.
 INSERT INTO `contracts`
@@ -76,6 +87,23 @@ WHERE u.`employee_code` = 'NV010'
   AND u.`full_name` = 'Bùi Thảo Linh'
   AND u.`email` = 'linh.bui@company.vn'
   AND NOT EXISTS (SELECT 1 FROM `contracts` c WHERE c.`user_id` = u.`id`);
+
+-- Hop dong cho 5 nhan vien moi; chua tao dong luong lich su vi moi tuyen trong T11-T12.
+INSERT INTO `contracts`
+  (`user_id`, `base_salary`, `insurance_salary`, `dependents_count`, `allowance`, `created_at`)
+SELECT u.`id`, v.`base_salary`, v.`insurance_salary`, v.`dependents_count`, v.`allowance`, CONCAT(v.`joined_at`, ' 09:00:00')
+FROM (
+  SELECT 'NV012' AS `code`, 'Trần Minh Khoa' AS `full_name`, 'khoa.tran12@peopleos.vn' AS `email`, '2026-11-18' AS `joined_at`, 22000000 AS `base_salary`, 18700000 AS `insurance_salary`, 0 AS `dependents_count`, 2000000 AS `allowance`
+  UNION ALL SELECT 'NV013', 'Nguyễn Thảo Vy', 'vy.nguyen13@peopleos.vn', '2026-11-24', 20900000, 18700000, 0, 2000000
+  UNION ALL SELECT 'NV014', 'Lê Quốc Huy', 'huy.le14@peopleos.vn', '2026-12-01', 23100000, 20900000, 1, 1800000
+  UNION ALL SELECT 'NV015', 'Phạm Mỹ Linh', 'linh.pham15@peopleos.vn', '2026-12-05', 19800000, 18700000, 0, 1500000
+  UNION ALL SELECT 'NV016', 'Võ Thanh Tùng', 'tung.vo16@peopleos.vn', '2026-12-10', 18700000, 18700000, 0, 1200000
+) v
+JOIN `users` u
+  ON u.`employee_code` = v.`code`
+ AND u.`full_name` = v.`full_name`
+ AND u.`email` = v.`email`
+WHERE NOT EXISTS (SELECT 1 FROM `contracts` c WHERE c.`user_id` = u.`id`);
 
 -- Cong va ket qua luong duoc tinh bang PayrollEngine:
 -- gross = luong co ban theo ngay cong + phu cap + OT (1.5x);
@@ -306,5 +334,31 @@ FROM (
 ) v
 JOIN `users` u ON u.`employee_code` = v.`code`
 JOIN `payroll_periods` p ON p.`month_year` = v.`month_year` AND p.`status` = 'PAID';
+
+-- Tang 10% luong hop dong hien hanh cho bo demo (an toan khi chay lai).
+-- Chi ap dung neu ca ma, ten, email va muc luong cu khop du lieu mau.
+UPDATE `contracts` c
+JOIN `users` u ON u.`id` = c.`user_id`
+JOIN (
+  SELECT 'NV001' AS `code`, 'Nguyễn Văn An' AS `full_name`, 'an.nguyen@company.vn' AS `email`, 25000000 AS `old_base`, 27500000 AS `new_base`, 20000000 AS `old_insurance`, 22000000 AS `new_insurance`
+  UNION ALL SELECT 'NV002', 'Trần Thị Bình', 'binh.tran@company.vn', 18500000, 20350000, 15000000, 16500000
+  UNION ALL SELECT 'NV003', 'Lê Hoàng Cường', 'cuong.le@company.vn', 18000000, 19800000, 15000000, 16500000
+  UNION ALL SELECT 'NV004', 'Phạm Minh Đức', 'duc.pham@company.vn', 16000000, 17600000, 13000000, 14300000
+  UNION ALL SELECT 'NV005', 'Hoàng Thị Em', 'em.hoang@company.vn', 14000000, 15400000, 11000000, 12100000
+  UNION ALL SELECT 'NV006', 'Nguyễn Ngọc Lan', 'lan.nguyen@company.vn', 21000000, 23100000, 18000000, 19800000
+  UNION ALL SELECT 'NV007', 'Võ Quốc Quân', 'quan.vo@company.vn', 12500000, 13750000, 10000000, 11000000
+  UNION ALL SELECT 'NV008', 'Phạm Thu Mai', 'mai.pham@company.vn', 19000000, 20900000, 16000000, 17600000
+  UNION ALL SELECT 'NV009', 'Đỗ Anh Tuấn', 'tuan.do@company.vn', 24000000, 26400000, 20000000, 22000000
+  UNION ALL SELECT 'NV010', 'Bùi Thảo Linh', 'linh.bui@company.vn', 15500000, 17050000, 13000000, 14300000
+  UNION ALL SELECT 'NV011', 'Lê Thị Ứng Viên', 'ungvien.demo@example.com', 16000000, 17600000, 16000000, 17600000
+  UNION ALL SELECT 'TEST01', 'Phạm Minh Test', 'test01@peopleos.vn', 20000000, 22000000, 20000000, 22000000
+) demo
+  ON demo.`code` = u.`employee_code`
+ AND demo.`full_name` = u.`full_name`
+ AND demo.`email` = u.`email`
+SET c.`base_salary` = demo.`new_base`,
+    c.`insurance_salary` = demo.`new_insurance`
+WHERE c.`base_salary` = demo.`old_base`
+  AND c.`insurance_salary` = demo.`old_insurance`;
 
 COMMIT;
