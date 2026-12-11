@@ -1,5 +1,10 @@
 <?php
 
+$localConfig = __DIR__ . '/../configs/ai.local.php';
+if (is_file($localConfig)) {
+    require_once $localConfig;
+}
+
 require_once __DIR__ . '/OpenRouterClient.php';
 
 /**
