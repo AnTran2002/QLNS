@@ -136,7 +136,13 @@ Chi tiết nghiệp vụ và API xem [SRS.md](SRS.md) (FR-09.13 đến FR-09.16,
 - Trợ lý nhớ ngữ cảnh đoạn chat, xử lý câu xã giao bằng mẫu, và tìm tài liệu theo nghĩa. Sau khi sửa tài liệu chính sách, chạy `php Back-End/database/build_policy_index.php` để cập nhật chỉ mục.
 - Chỉ trả lời từ `SRS.md` và `README.md`: tách theo tiêu đề, chọn các mục trùng từ với câu hỏi, gửi kèm cho mô hình. Câu trả lời không hiện trích dẫn nguồn.
 - Không đưa dữ liệu cá nhân (lương, chấm công, hồ sơ) vào câu hỏi hay ngữ cảnh.
-- Khoá đặt trong `configs/env.php` (`GEMINI_API_KEY`, `GEMINI_MODEL`), file này không đưa lên git. Mô hình hiện dùng: `gemini-3.5-flash-lite` (`gemini-2.5-flash` đã ngừng cho tài khoản mới).
+- Poly AI cần Gemini API key để trả lời câu hỏi chính sách. Sao chép `Back-End/configs/ai.example.php` thành `Back-End/configs/ai.local.php`, rồi điền key do bạn tạo trong [Google AI Studio](https://aistudio.google.com/apikey) vào file riêng đó (không gửi key qua chat hoặc commit lên git):
+  ```php
+  define('LLM_PROVIDER', 'gemini');
+  define('GEMINI_API_KEY', 'dán-key-của-bạn-vào-đây');
+  define('GEMINI_MODEL', 'gemini-3.5-flash-lite');
+  ```
+  Nếu vừa khởi động `npm run backend`, dừng rồi chạy lại để nạp cấu hình mới. Thiếu key, Poly AI chỉ trả lời các câu xã giao và báo “Trợ lý chưa được cấu hình khoá API”.
 - Chi tiết FR-19 xem [SRS.md](SRS.md).
 
 ---
