@@ -124,6 +124,27 @@ describe("Phân quyền & đăng nhập", () => {
   });
 });
 
+describe("Danh sách nhân viên", () => {
+  it("hiển thị email và thông tin hợp đồng gần nhất", async () => {
+    api.me.mockResolvedValue({ user: HR_USER });
+    api.employees.mockResolvedValue([{
+      ...HR_USER,
+      contract_id: 1,
+      contract_number: "HD-001",
+      contract_type: "FIXED_TERM",
+      start_date: "2026-01-01",
+      end_date: "2027-01-01",
+    }]);
+
+    renderApp("/nhan-su/nhan-vien");
+
+    expect(await screen.findByText("an@x.vn")).toBeInTheDocument();
+    expect(screen.getByText("Xác định thời hạn")).toBeInTheDocument();
+    expect(screen.getByText(/HD-001/)).toBeInTheDocument();
+    expect(screen.getByText(/01\/01\/2026/)).toBeInTheDocument();
+  });
+});
+
 const ATT_ROW = {
   user_id: 2, employee_code: "NV002", full_name: "Trần Thị Bình", department: "Thiết kế", employee_status: "Nhân viên chính thức",
   base_salary: 18500000, insurance_salary: 15000000, allowance: 2500000, dependents_count: 1,

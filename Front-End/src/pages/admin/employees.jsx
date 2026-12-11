@@ -123,6 +123,7 @@ export default function EmployeesPage() {
                   <TableHead>Nhân viên</TableHead>
                   <TableHead className="hidden md:table-cell">Phòng ban</TableHead>
                   <TableHead className="hidden lg:table-cell">Ngày vào</TableHead>
+                  <TableHead className="hidden xl:table-cell">Hợp đồng gần nhất</TableHead>
                   <TableHead>Trạng thái</TableHead>
                 </TableRow>
               </TableHeader>
@@ -147,11 +148,31 @@ export default function EmployeesPage() {
                             <span className="text-[13px] text-muted-foreground max-sm:whitespace-normal">
                               <span className="font-mono text-[12px]">{e.employee_code}</span> · {e.position}
                             </span>
+                            <span className="truncate text-[12px] text-muted-foreground">{e.email || "Chưa cập nhật email"}</span>
                           </span>
                         </div>
                       </TableCell>
                       <TableCell className="hidden text-foreground/85 md:table-cell">{e.department}</TableCell>
                       <TableCell className="tabular hidden text-foreground/85 lg:table-cell">{formatDate(e.joined_at)}</TableCell>
+                      <TableCell className="hidden xl:table-cell">
+                        {e.contract_id ? (
+                          <span className="grid gap-0.5">
+                            <span className="text-foreground/85">
+                              {e.contract_type === "INDEFINITE"
+                                ? "Không xác định thời hạn"
+                                : e.contract_type === "FIXED_TERM"
+                                  ? "Xác định thời hạn"
+                                  : "Hợp đồng"}
+                            </span>
+                            <span className="text-[12px] text-muted-foreground">
+                              {e.contract_number ? `${e.contract_number} · ` : ""}
+                              {formatDate(e.start_date)} – {e.end_date ? formatDate(e.end_date) : e.contract_type === "INDEFINITE" ? "Không thời hạn" : "Chưa cập nhật"}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">Chưa có hợp đồng</span>
+                        )}
+                      </TableCell>
                       <TableCell><EmployeeStatusBadge status={e.status} /></TableCell>
                     </motion.tr>
                   ))}
