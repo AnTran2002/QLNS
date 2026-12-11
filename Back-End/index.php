@@ -51,13 +51,12 @@ if (session_status() === PHP_SESSION_NONE) {
 spl_autoload_register(function ($class) {
     $fileName = "$class.php";
 
-    $fileModel              = PATH_MODEL . $fileName;
-    $fileController         = PATH_CONTROLLER . $fileName;
+    $fileModel = PATH_MODEL . $fileName;
+    $fileController = PATH_CONTROLLER . $fileName;
 
     if (file_exists($fileModel)) {
         require_once $fileModel;
-    }
-    else if (file_exists($fileController)) {
+    } elseif (file_exists($fileController)) {
         require_once $fileController;
     }
 });
