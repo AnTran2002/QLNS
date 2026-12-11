@@ -339,30 +339,6 @@
   }
 }
 
-/* Nền trang đăng nhập — lưới chấm mờ dần ra mép */
-.login-grid {
-  background-image: radial-gradient(color-mix(in srgb, var(--foreground) 16%, transparent) 1px, transparent 1px);
-  background-size: 22px 22px;
-  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 30%, transparent 100%);
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 30%, transparent 100%);
-}
-
-@keyframes aurora {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(60px, 40px, 0) scale(1.12);
-  }
-}
-.login-aurora {
-  animation: aurora 16s ease-in-out infinite;
-}
-.login-aurora-alt {
-  animation-duration: 20s;
-  animation-direction: reverse;
-}
 
 @keyframes shimmer {
   100% {
@@ -440,8 +416,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-density="compact"] [data-slot="table-body"] > tr,
-  .grow-x,
-  .login-aurora {
+  .grow-x {
     animation: none;
   }
 }
