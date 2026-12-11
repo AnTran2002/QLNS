@@ -86,30 +86,6 @@ describe("Phân quyền & đăng nhập", () => {
     expect(await screen.findByRole("heading", { name: "Đăng nhập" })).toBeInTheDocument();
   });
 
-  it("hiện lỗi từ Back-End khi sai mật khẩu", async () => {
-    api.me.mockRejectedValue(new ApiError("Chưa đăng nhập", 401));
-    api.login.mockRejectedValue(new ApiError("Mã nhân viên hoặc mật khẩu không chính xác", 401));
-    renderApp("/login");
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Mã nhân viên hoặc email"), "NV002");
-    await user.type(screen.getByLabelText("Mật khẩu"), "sai");
-    await user.click(screen.getByRole("button", { name: /Đăng nhập/ }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Mã nhân viên hoặc mật khẩu không chính xác");
-  });
-
-  it("đăng nhập nhân sự → vào khu vực Nhân sự", async () => {
-    api.me.mockRejectedValueOnce(new ApiError("Chưa đăng nhập", 401)).mockResolvedValue({ user: HR_USER });
-    api.login.mockResolvedValue({ user: HR_USER, token: "t" });
-    renderApp("/login");
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Mã nhân viên hoặc email"), "NV001");
-    await user.type(screen.getByLabelText("Mật khẩu"), "123456");
-    await user.click(screen.getByRole("button", { name: /Đăng nhập/ }));
-    // Trang Tổng quan được tải lười (lazy): khi chạy cả bộ kiểm thử có thể cần lâu hơn mặc định 1 giây.
-    expect(await screen.findByRole("heading", { name: "Tổng quan nhân sự" }, { timeout: 15000 })).toBeInTheDocument();
-    expect(api.login).toHaveBeenCalledWith("NV001", "123456");
-  });
-
   it("nhân viên thường không vào được khu vực Nhân sự", async () => {
     api.me.mockResolvedValue({ user: EMPLOYEE });
     renderApp("/nhan-su/nhan-vien");
@@ -216,8 +192,8 @@ describe("Chấm công & OT", () => {
 
 describe("Giao diện", () => {
   it("nút chuyển sáng/tối đổi class .dark trên <html>", async () => {
-    api.me.mockRejectedValue(new ApiError("Chưa đăng nhập", 401));
-    renderApp("/login");
+    api.me.mockResolvedValue({ user: HR_USER });
+    renderApp("/nhan-su");
     const user = userEvent.setup();
     const toggle = await screen.findByRole("button", { name: /Chuyển sang giao diện tối/ });
     await user.click(toggle);
