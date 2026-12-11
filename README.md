@@ -157,7 +157,8 @@ Yêu cầu: Node.js 22.12+ (đã thử 24.11), PHP 8.1+ (đã thử 8.3 của MA
 mysql -u root -p qlns < Back-End/database/migrations/004_avatar_daily_attendance.sql
 mysql -u root -p qlns < Back-End/database/migrations/005_leave_requests.sql
 mysql -u root -p qlns < Back-End/database/migrations/006_contract_salary_adjustments.sql
-#    Thêm dữ liệu lương T1–T9/2026 vào database cũ:
+#    Thêm nhân viên demo mới và dữ liệu lương T1–T9/2026 vào database cũ.
+#    Seed này bổ sung NV012–NV016 và tăng 10% lương hợp đồng mẫu (chạy lại an toàn):
 mysql -u root -p qlns < Back-End/database/seed_additional_demo_data.sql
 #    Tính lại thuế TNCN các kỳ từ 2026 trở đi (chạy sau khi đã thêm dữ liệu mẫu):
 mysql -u root -p qlns < Back-End/database/migrations/007_recalculate_pit_2026.sql
