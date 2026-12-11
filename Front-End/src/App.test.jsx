@@ -84,6 +84,8 @@ describe("Phân quyền & đăng nhập", () => {
     api.me.mockRejectedValue(new ApiError("Chưa đăng nhập", 401));
     renderApp("/nhan-su");
     expect(await screen.findByRole("heading", { name: "Đăng nhập" })).toBeInTheDocument();
+    expect(screen.getByText(/Tài khoản được bộ phận Nhân sự tạo sau khi duyệt hồ sơ hợp đồng/)).toBeInTheDocument();
+    expect(screen.getByText(/Đổi mật khẩu tạm ở lần đăng nhập đầu tiên/)).toBeInTheDocument();
   });
 
   it("nhân viên thường không vào được khu vực Nhân sự", async () => {
