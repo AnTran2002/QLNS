@@ -34,6 +34,8 @@ define('SMTP_SECURE', 'tls');
 define('MAIL_FROM', 'no-reply@example.com');
 define('MAIL_FROM_NAME', 'QLNS');
 
+// Cấu hình riêng cho Poly AI: sao chép configs/ai.example.php thành configs/ai.local.php.
+
 // ===== Đường dẫn nội bộ =====
 define('PATH_ROOT', dirname(__DIR__) . '/');
 define('PATH_CONTROLLER', PATH_ROOT . 'controllers/');
