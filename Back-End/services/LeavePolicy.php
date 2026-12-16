@@ -31,6 +31,23 @@ final class LeavePolicy
     /** Một đơn tối đa 30 ngày làm việc (dài hơn → nghỉ không lương dài hạn, xử lý ngoài hệ thống). */
     public const MAX_WORKDAYS = 30;
 
+    /**
+     * Đơn còn chờ duyệt sau khi đã hết ngày nghỉ là quá hạn: không còn ý nghĩa duyệt, hệ thống tự từ chối.
+     * Chỉ so sánh ngày (Y-m-d): đơn kết thúc hôm qua trở về trước là quá hạn; đơn kết thúc hôm nay thì chưa.
+     */
+    public static function isOverdue(string $endDate, string $today): bool
+    {
+        return $endDate < $today;
+    }
+
+    /** Lý do ghi vào đơn khi hệ thống tự từ chối (≤ 500 ký tự, đúng ràng buộc review_note). */
+    public static function autoRejectNote(string $endDate): string
+    {
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $endDate);
+        $label = $d ? $d->format('d/m/Y') : $endDate;
+        return "Tự động từ chối: đơn đã quá hạn duyệt (kết thúc ngày {$label}). Nếu vẫn cần nghỉ, hãy tạo đơn mới.";
+    }
+
     /** Các ngày làm việc (T2–T6) trong [start, end], định dạng Y-m-d. */
     public static function workdays(string $start, string $end): array
     {

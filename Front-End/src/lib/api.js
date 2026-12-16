@@ -374,8 +374,30 @@ export const api = {
     callApi("contracts/documents/upload", { method: "POST", data: multipart({ contract, scan }), timeout: 60000 }),
   attachContractScan: (id, scan) =>
     callApi("contracts/documents/scan", { method: "POST", data: multipart({ id, scan }), timeout: 60000 }),
+  /** Đọc ảnh CCCD mặt trước và/hoặc mặt sau (OCR cục bộ), đối chiếu với hồ sơ id nếu có. Không lưu ảnh. */
+  checkContractCccd: ({ cccd, cccdBack, id }) =>
+    callApi("contracts/documents/cccd-check", {
+      method: "POST",
+      data: multipart({ cccd, cccd_back: cccdBack, id }),
+      // Mỗi mặt thử 3 hướng xoay nên có thể mất 10–20 giây.
+      timeout: 90000,
+    }),
   downloadContractFile: (id, kind) => downloadFile("contracts/documents/file", { id, kind }, kind === "scan" ? "scan" : "hop-dong.docx"),
   contractFileUrl: (id, kind) => apiFileUrl("contracts/documents/file", { id, kind }),
+  createContractDraft: (raw, candidateId, userId) =>
+    callApi("contracts/documents/draft", { method: "POST", data: { raw, candidate_id: candidateId ?? null, user_id: userId ?? null }, timeout: 60000 }),
+  probationEmployees: () => callApi("employees/probation"),
+  reviewProbation: (userId, decision, note) => callApi("employees/probation/review", { method: "POST", data: { user_id: userId, decision, note } }),
+  candidates: () => callApi("candidates"),
+  createCandidate: (data) => callApi("candidates/create", { method: "POST", data }),
+  jobPostings: () => callApi("job-postings"),
+  inboundEmails: () => callApi("inbound-emails"),
+  assignInboundEmail: (id, jobPostingId) => callApi("inbound-emails/assign", { method: "POST", data: { id, job_posting_id: jobPostingId } }),
+  submitCandidateCv: (data) => callApi("candidates/cv", { method: "POST", data: multipart(data), timeout: 120000 }),
+  updateCandidate: (data) => callApi("candidates/update", { method: "POST", data }),
+  setCandidateStatus: (id, status, note, extra = {}) => callApi("candidates/status", { method: "POST", data: { id, status, note, ...extra } }),
+  inviteCandidate: (id, interview_time, location) => callApi("candidates/invite", { method: "POST", data: { id, interview_time, location } }),
+  updateContractDraft: (id, raw) => callApi("contracts/documents/draft-update", { method: "POST", data: { id, raw }, timeout: 60000 }),
   approveContractDocument: (id, note) => callApi("contracts/documents/approve", { method: "POST", data: { id, note } }),
   rejectContractDocument: (id, note) => callApi("contracts/documents/reject", { method: "POST", data: { id, note } }),
 };

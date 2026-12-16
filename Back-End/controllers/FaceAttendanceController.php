@@ -159,6 +159,10 @@ class FaceAttendanceController
 
         $date = date('Y-m-d');
         $time = AttendancePunchPolicy::clock();
+        // Không chấm công vào ngày nghỉ theo hợp đồng (cuối tuần, lễ).
+        if (!AttendancePunchPolicy::isWorkingDay($date, $model->workingDaysPerWeek($userId), $model->isPublicHoliday($date))) {
+            return json_response(409, ['code' => 'NOT_WORKING_DAY'], 'Hôm nay không phải ngày làm việc theo hợp đồng (cuối tuần hoặc ngày lễ)');
+        }
         $record = $model->todayRecord($userId, $date);
         if (in_array($record['status'] ?? null, ['REMOTE', 'BUSINESS_TRIP', 'LEAVE'], true)) {
             return json_response(409, null, 'Hôm nay là ngày làm từ xa, công tác hoặc nghỉ phép đã duyệt, không chấm tại văn phòng');

@@ -109,6 +109,8 @@ class PayrollInputs extends BaseModel
             'insurance_salary' => (float) $row['insurance_salary'],
             'dependents' => (int) $row['dependents_count'],
             'standard_days' => $standardDays,
+            // Số công chuẩn tính đến mốc tính (kỳ đang mở chưa hết tháng thì bỏ các ngày chưa tới).
+            'elapsed_standard_days' => $standardDays - $this->remainingWorkdays(),
             // Ngày lễ đã đi làm không tính là ngày công thường: được trả tổng 300% lương giờ (không cộng thêm 100%).
             'actual_days' => $this->actualDays($userId) - $workedHolidayDays + $projectDays,
             'paid_leave_days' => (float) (($leave['ANNUAL'] ?? 0) + ($leave['OTHER'] ?? 0)),
@@ -117,8 +119,6 @@ class PayrollInputs extends BaseModel
             'prior_adjustment' => max(0.0, (float) ($this->adjustments[$userId] ?? 0)),
             'recovery' => max(0.0, -(float) ($this->adjustments[$userId] ?? 0)),
             'ot_hours' => $otHours,
-            'late_hours' => (float) ($att['late_hours'] ?? 0),
-            'late_days' => array_values($att['late_days'] ?? []),
             'holiday_work_hours' => $workedHolidayDays * PayrollConfig::STANDARD_HOURS_PER_DAY,
             'ot_weekend_hours' => $otWeekend,
             'ot_holiday_hours' => $otHoliday,
@@ -231,17 +231,7 @@ class PayrollInputs extends BaseModel
             // Chỉ tính ngày công khi đã hoàn thành chấm vào và chấm ra (công tác tính đủ 8 giờ theo quy định).
             if (AttendanceDayPolicy::countsAsWorked($r['status'], $r['check_in'], $r['check_out'])) {
                 $a['worked']++;
-                // Đi muộn (LATE) đã hoàn thành ngày công: trừ giờ lương theo số phút muộn.
-                if ($r['status'] === 'LATE') {
-                    $hours = AttendanceDayPolicy::lateDeductionHours((string) $r['check_in']);
-                    $a['late_hours'] = ($a['late_hours'] ?? 0) + $hours;
-                    $a['late_days'][] = [
-                        'date' => $r['work_date'],
-                        'check_in' => substr((string) $r['check_in'], 0, 5),
-                        'minutes' => (int) ceil((strtotime('1970-01-01 ' . $r['check_in']) - strtotime('1970-01-01 08:30:00')) / 60),
-                        'hours' => $hours,
-                    ];
-                }
+                // Đi muộn không bị trừ lương (BLLĐ 2019 Điều 127 khoản 2): chỉ ghi nhận trạng thái LATE, không tính tiền.
                 if ($isHoliday) {
                     $a['worked_holiday_dates'][$date] = true;
                 }

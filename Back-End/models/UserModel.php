@@ -105,6 +105,19 @@ class UserModel extends BaseModel
         return (int) $this->db->lastInsertId();
     }
 
+    /** Chuyển nhân viên thử việc sang chính thức khi ký hợp đồng chính thức; cập nhật bộ phận, chức danh, chi nhánh. */
+    public function convertToOfficial(int $id, array $d): void
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE {$this->table} SET status = 'Nhân viên chính thức', department = :department, position = :position, branch_id = :branch_id
+             WHERE id = :id AND status = 'Thử việc'"
+        );
+        $stmt->execute(['department' => $d['department'], 'position' => $d['position'], 'branch_id' => $d['branch_id'], 'id' => $id]);
+        if ($stmt->rowCount() !== 1) {
+            throw new RuntimeException('Nhân viên không còn ở trạng thái thử việc');
+        }
+    }
+
     /** Cập nhật ảnh đại diện (data URL) hoặc xoá (null). */
     public function updateAvatar(int $id, ?string $avatar): void
     {

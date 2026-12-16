@@ -11,17 +11,27 @@ class ContractDocumentModel extends BaseModel
                             LEFT JOIN users rv ON rv.id = d.reviewed_by
                             LEFT JOIN users u ON u.id = d.user_id";
 
+    /** Hồ sơ của nhân viên hiện hữu (chuyển chính thức) có user_id; hồ sơ tuyển mới để NULL. */
     public function create(array $d): int
     {
+        $d += ['user_id' => null];
         $stmt = $this->db->prepare(
             "INSERT INTO contract_documents
                 (contract_number, source, original_filename, stored_path, file_hash,
-                 scan_filename, scan_path, extracted_data, validation, uploaded_by)
+                 scan_filename, scan_path, extracted_data, validation, uploaded_by, user_id)
              VALUES (:contract_number, :source, :original_filename, :stored_path, :file_hash,
-                 :scan_filename, :scan_path, :extracted_data, :validation, :uploaded_by)"
+                 :scan_filename, :scan_path, :extracted_data, :validation, :uploaded_by, :user_id)"
         );
         $stmt->execute($d);
         return (int) $this->db->lastInsertId();
+    }
+
+    /** Đã có hồ sơ chờ duyệt cho nhân viên này (tránh tạo trùng hợp đồng chính thức). */
+    public function hasPendingForUser(int $userId): bool
+    {
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM contract_documents WHERE user_id = ? AND status = 'PENDING_REVIEW'");
+        $stmt->execute([$userId]);
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     public function all(?string $status = null): array
@@ -44,6 +54,18 @@ class ContractDocumentModel extends BaseModel
         $stmt = $this->db->prepare("SELECT id FROM contract_documents WHERE file_hash = ? AND status <> 'REJECTED' LIMIT 1");
         $stmt->execute([$hash]);
         return $stmt->fetch() ?: null;
+    }
+
+    /** Cập nhật nội dung hồ sơ nháp GENERATED (file .docx mới, dữ liệu mới). */
+    public function updateDraft(int $id, array $d): void
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE contract_documents
+             SET contract_number = :contract_number, original_filename = :original_filename, stored_path = :stored_path,
+                 file_hash = :file_hash, extracted_data = :extracted_data, validation = :validation
+             WHERE id = :id"
+        );
+        $stmt->execute($d + ['id' => $id]);
     }
 
     public function attachScan(int $id, string $filename, string $path): void

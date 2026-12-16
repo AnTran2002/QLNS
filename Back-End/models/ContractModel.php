@@ -78,6 +78,13 @@ class ContractModel extends BaseModel
     /**
      * Lưu thông số hợp đồng ban đầu khi tạo nhân viên.
      */
+    /** Kết thúc các hợp đồng đang hiệu lực của nhân viên (khi ký hợp đồng chính thức thay thế hợp đồng thử việc). */
+    public function endActiveContracts(int $userId): void
+    {
+        $stmt = $this->db->prepare("UPDATE {$this->table} SET status = 'ENDED' WHERE user_id = :u AND status = 'ACTIVE'");
+        $stmt->execute(['u' => $userId]);
+    }
+
     /** Kiểm tra trùng số hợp đồng. */
     public function existsContractNumber(string $number): bool
     {

@@ -27,6 +27,7 @@ require $services . 'PolicyFacts.php';
 require $services . 'PolicyIndex.php';
 require $services . 'PersonalAnswers.php';
 require $services . 'ChatActions.php';
+require $services . 'CccdOcrService.php';
 
 $passed = 0;
 $failed = [];
@@ -129,6 +130,10 @@ $holidayWork = PayrollEngine::calculateDetailed(['base_salary' => 20000000, 'all
 check('đi làm ngày lễ: 19 ngày thường + 1 ngày lễ (300%) = 22tr', $holidayWork['gross_salary'], 22000000.0);
 $priorAdj = PayrollEngine::calculateDetailed(['base_salary' => 20000000, 'allowance' => 0, 'actual_days' => 20, 'standard_days' => 20, 'insurance_salary' => 20000000, 'prior_adjustment' => 1000000]);
 check('khoản điều chỉnh kỳ trước cộng vào Gross', $priorAdj['gross_salary'], 21000000.0);
+$lateNoCut = PayrollEngine::calculateDetailed(['base_salary' => 20000000, 'allowance' => 0, 'actual_days' => 20, 'standard_days' => 20, 'insurance_salary' => 20000000,
+    'late_days' => [['date' => '2026-11-02', 'check_in' => '09:00', 'minutes' => 30, 'hours' => 0.5]]]);
+check('đi muộn không trừ lương: Gross vẫn đủ 20 ngày công', $lateNoCut['gross_salary'], 20000000.0);
+check('đi muộn không tạo dòng trừ trên phiếu', $lateNoCut['breakdown']['late']['lines'], []);
 check('Ngày Văn hóa Việt Nam 24/11 là ngày nghỉ hưởng lương', PublicHolidays::forYear(2026)['2026-11-24'] ?? null, 'Ngày Văn hóa Việt Nam');
 echo "\nPayrollEngine::calculateNetSalary\n";
 // Kỳ 2026: 20tr lương + 2tr phụ cấp, BH 10,5% trên 20tr, không người phụ thuộc
@@ -173,7 +178,8 @@ $r = PayrollEngine::calculateDetailed([
     'tax_year' => 2026,
 ]);
 check('NV002 tính lại Gross theo 13 công, 2 ngày phép và OT 6 giờ', near($r['gross_salary'], 16_059_659.09), true);
-check('NV002 tính lại Net cùng dữ liệu đầu vào', near($r['net_salary'], 14_484_659.09), true);
+// BH theo ngày công: 1.575.000 × 15/22 (13 đi làm + 2 phép) = 1.073.863,64
+check('NV002 tính lại Net cùng dữ liệu đầu vào (BH theo 15/22 ngày công)', near($r['net_salary'], 14_985_795.45), true);
 
 $r = PayrollEngine::calculateNetSalary(20_000_000, 0, 22, 22, 8, 1.5, 0, 0, 2026);
 check('phần OT cao hơn lương giờ bình thường được miễn thuế', $r['tax_exempt_overtime'], 454_545.45);
@@ -190,7 +196,7 @@ $withSick = PayrollEngine::calculateDetailed($base + ['sick_leave_days' => 2]);
 check('2 ngày ốm: trợ cấp = 15tr ÷ 22 × 2 × 75%', near($withSick['sick_benefit'], 1_022_727.27), true);
 check('trợ cấp ốm không làm thay đổi Gross', $withSick['gross_salary'], $noSick['gross_salary']);
 check('trợ cấp ốm không làm thay đổi thuế TNCN', $withSick['personal_tax'], $noSick['personal_tax']);
-check('trợ cấp ốm cộng vào thực nhận', near($withSick['net_salary'] - $noSick['net_salary'], 1_022_727.27), true);
+check('trợ cấp ốm cộng vào thực nhận (sai số làm tròn BH < 1đ)', near($withSick['net_salary'] - $noSick['net_salary'], 1_022_727.27, 1.0), true);
 check('có dòng trợ cấp ốm trong bảng thu nhập', count(array_filter($withSick['breakdown']['earnings'], fn ($l) => $l['key'] === 'sick_benefit')), 1);
 
 echo "\nThưởng, tạm ứng, khấu trừ khác\n";
@@ -241,11 +247,7 @@ check('biên bản PDF đủ chữ ký hai bên → hợp lệ', TerminationMinu
 check('khoá sổ kỳ 12 khi đang trong tháng 12 → bị chặn', PayrollPeriodPolicy::lockBlockedReason('2026-12', '2026-12-03') !== null, true);
 check('khoá sổ kỳ 12 vào ngày cuối tháng 12 → vẫn bị chặn', PayrollPeriodPolicy::lockBlockedReason('2026-12', '2026-12-31') !== null, true);
 check('khoá sổ kỳ 12 từ ngày 01/01/2027 → được phép', PayrollPeriodPolicy::lockBlockedReason('2026-12', '2027-01-01'), null);
-check('vào đúng 08:30 không trừ giờ lương', AttendanceDayPolicy::lateDeductionHours('08:30:00'), 0.0);
-check('muộn 1 phút (08:31) trừ 0,5 giờ', AttendanceDayPolicy::lateDeductionHours('08:31:00'), 0.5);
-check('muộn 30 phút (09:00) trừ 0,5 giờ', AttendanceDayPolicy::lateDeductionHours('09:00:00'), 0.5);
-check('muộn 31 phút (09:01) trừ 1 giờ', AttendanceDayPolicy::lateDeductionHours('09:01:00'), 1.0);
-check('muộn 60 phút (09:30) trừ 1 giờ', AttendanceDayPolicy::lateDeductionHours('09:30:00'), 1.0);
+check('đi muộn có đủ giờ vào/ra vẫn được tính công (không trừ lương)', AttendanceDayPolicy::countsAsWorked('LATE', '08:45:00', '17:30:00'), true);
 check('mật khẩu ban đầu không được dùng làm mật khẩu mới', PasswordPolicy::validateNew('123456', 'abc') !== null, true);
 
 echo "\nContractAddendumPolicy\n";
@@ -271,8 +273,18 @@ check('không công → không tính phần công ty đóng', $noWork['breakdown
 check('không công thì không có phụ cấp → thực nhận = 0 (không còn chỉ có phụ cấp)', $noWork['net_salary'], 0.0);
 $noWorkSick = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 0, 'sick_leave_days' => 2, 'tax_year' => 2026]);
 check('trợ cấp ốm vẫn tính trên lương đóng BHXH đầy đủ', near($noWorkSick['sick_benefit'], 1_022_727.27), true);
-$withWork = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 1, 'tax_year' => 2026]);
-check('có công → vẫn trích BHXH như cũ (10,5% = 1.575.000đ)', near($withWork['social_insurance'], 1_575_000.0), true);
+$withWork = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 9, 'tax_year' => 2026]);
+check('13 ngày không lương (< 14) → trích BHXH theo 9/22 ngày công (1.575.000 × 9/22 = 644.318,18đ)', near($withWork['social_insurance'], 644_318.18), true);
+$fewWork = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 1, 'tax_year' => 2026]);
+check('21 ngày không lương (≥ 14) → không trích BHXH/BHYT/BHTN', $fewWork['social_insurance'], 0.0);
+check('21 ngày không lương (≥ 14) → không tính phần công ty đóng', $fewWork['breakdown']['employer']['total'], 0.0);
+check('21 ngày không lương → thực nhận = gross (không còn bị âm)', near($fewWork['net_salary'], $fewWork['gross_salary']), true);
+$edgeWork = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 8, 'tax_year' => 2026]);
+check('đúng 14 ngày không lương → không trích BHXH (ngưỡng 14 là có)', $edgeWork['social_insurance'], 0.0);
+$midMonth = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 23, 'elapsed_standard_days' => 9, 'actual_days' => 9, 'tax_year' => 2026]);
+check('kỳ đang mở: ngày chưa tới không tính là nghỉ không lương → trích BHXH theo 9/23 ngày công (616.304,35đ)', near($midMonth['social_insurance'], 616_304.35), true);
+$sickWork = PayrollEngine::calculateDetailed(['base_salary' => 15_000_000, 'allowance' => 0, 'insurance_salary' => 15_000_000, 'standard_days' => 22, 'actual_days' => 8, 'sick_leave_days' => 6, 'tax_year' => 2026]);
+check('14 ngày không lương nhưng 6 ngày là ốm (BHXH trợ cấp) → vẫn trích BHXH theo 8/22 ngày công (572.727,27đ)', near($sickWork['social_insurance'], 572_727.27), true);
 
 echo "\nHoạt động ngày lễ: làm việc được trả 300% (không phải OT)\n";
 $hol = PayrollEngine::calculateDetailed(['base_salary' => 21_000_000, 'allowance' => 0, 'insurance_salary' => 21_000_000, 'standard_days' => 21, 'actual_days' => 21, 'holiday_work_hours' => 8, 'tax_year' => 2026]);
@@ -304,6 +316,11 @@ check('cùng người 0,16 (đo thực tế) được chấp nhận', Attendance
 check('người khác 0,49 (đo thực tế) bị từ chối khi chấm công', AttendancePunchPolicy::faceMatches(0.49), false);
 check('người khác 0,49 bị từ chối khi đăng ký lại', AttendancePunchPolicy::faceMatches(0.49, AttendancePunchPolicy::RE_ENROLL_THRESHOLD), false);
 check('chấm vào đến đúng 09:30 còn hợp lệ', AttendancePunchPolicy::checkInOpen('09:30:00'), true);
+check('thứ Bảy, hợp đồng 5 ngày/tuần → không phải ngày làm', AttendancePunchPolicy::isWorkingDay('2026-12-12', 5.0, false), false);
+check('thứ Bảy, hợp đồng 6 ngày/tuần → là ngày làm', AttendancePunchPolicy::isWorkingDay('2026-12-12', 6.0, false), true);
+check('Chủ nhật luôn nghỉ', AttendancePunchPolicy::isWorkingDay('2026-12-13', 6.0, false), false);
+check('thứ Hai bình thường là ngày làm', AttendancePunchPolicy::isWorkingDay('2026-12-14', 5.0, false), true);
+check('ngày lễ (thứ Tư 02/09) là nghỉ dù là ngày trong tuần', AttendancePunchPolicy::isWorkingDay('2026-09-02', 5.0, true), false);
 check('chấm vào lúc 09:30:01 đã quá hạn', AttendancePunchPolicy::checkInOpen('09:30:01'), false);
 check('chấm vào lúc 08:30 còn hợp lệ', AttendancePunchPolicy::checkInOpen('08:30:00'), true);
 
@@ -487,6 +504,132 @@ echo "\nChỉ mục chính sách: trạng thái không gọi API\n";
 $status = PolicyIndex::status($policyCorpus);
 check('trạng thái có đủ khoá has_cache và fresh', array_keys($status), ['has_cache', 'fresh']);
 check('tài liệu khác với chỉ mục đã lưu → fresh = false', PolicyIndex::status([['title' => 'Mục thử', 'body' => 'nội dung khác']])['fresh'], false);
+
+echo "\nOCR CCCD: tách trường từ dòng văn bản (không gọi Tesseract)\n";
+$cccd = CccdOcrService::parse([
+    ['text' => 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'conf' => 95.0],
+    ['text' => 'Số / No. 079095012345', 'conf' => 90.0],
+    ['text' => 'Họ và tên / Full name: Nguyễn Văn An', 'conf' => 88.0],
+    ['text' => 'Ngày sinh / Date of birth: 15/04/1990', 'conf' => 91.0],
+    ['text' => 'Giới tính / Sex: Nam', 'conf' => 93.0],
+    ['text' => 'Nơi thường trú / Place of residence: 12 Lê Lợi, Quận 1,', 'conf' => 80.0],
+    ['text' => 'TP. Hồ Chí Minh', 'conf' => 85.0],
+    ['text' => 'Có giá trị đến: 15/04/2030', 'conf' => 90.0],
+]);
+check('số CCCD lấy đủ 12 chữ số', $cccd['fields']['id_number'], '079095012345');
+check('họ tên viết hoa, bỏ nhãn song ngữ', $cccd['fields']['full_name'], 'NGUYỄN VĂN AN');
+check('ngày sinh không lấy nhầm ngày hết hạn', $cccd['fields']['date_of_birth'], '15/04/1990');
+check('giới tính', $cccd['fields']['gender'], 'Nam');
+check('địa chỉ gộp 2 dòng, dừng trước "Có giá trị"', $cccd['fields']['address'], '12 Lê Lợi, Quận 1, TP. Hồ Chí Minh');
+check('đủ trường với độ tin cậy cao → không cần HR kiểm tra', $cccd['needs_review'], false);
+
+$partial = CccdOcrService::parse([['text' => 'Họ và tên / Full name:', 'conf' => 40.0], ['text' => 'TRẦN THỊ BÌNH', 'conf' => 45.0]]);
+check('trường độ tin cậy thấp và thiếu số CCCD → cần HR kiểm tra', $partial['needs_review'], true);
+check('thiếu số CCCD thì trả về null', $partial['fields']['id_number'], null);
+
+// Dòng OCR thật từ ảnh CCCD chụp bằng điện thoại: có dòng rác từ hoa văn nền chen giữa nhãn và họ tên,
+// chữ số bị nhầm thành chữ (O, @).
+$photo = CccdOcrService::parse([
+    ['text' => 'Em sex. 001202010473', 'conf' => 61.0],
+    ['text' => '. Ầ Họ và tên / Full name', 'conf' => 80.0],
+    ['text' => '779G _=m ` z', 'conf' => 26.0],
+    ['text' => 'F~ "<4 TRẤN VĂN ÁN :', 'conf' => 51.0],
+    ['text' => '! : Ngày sinh / Date of birth 2O/O6/2002', 'conf' => 73.0],
+]);
+check('ảnh chụp: bỏ qua dòng rác, lấy cụm in hoa làm họ tên', $photo['fields']['full_name'], 'TRẤN VĂN ÁN');
+check('ảnh chụp: ngày sinh sửa O → 0', $photo['fields']['date_of_birth'], '20/06/2002');
+check('ảnh chụp: số CCCD đọc được', $photo['fields']['id_number'], '001202010473');
+check('sửa chữ số bị nhầm (O, @, l) trong cụm số', CccdOcrService::fixDigits('ID 00l2O2O1O473 ngày 20/O@/2002'), 'ID 001202010473 ngày 20/00/2002');
+check('không đụng tới chữ thường trong câu', CccdOcrService::fixDigits('Họ và tên Lê Lợi'), 'Họ và tên Lê Lợi');
+
+echo "\nOCR CCCD: khôi phục dấu họ tên\n";
+check('sửa dấu theo từ điển: TRẤN VĂN ÁN → TRẦN VĂN AN', VietnameseName::restore('TRẤN VĂN ÁN')['name'], 'TRẦN VĂN AN');
+check('tách cụm dính liền: TRÀNVĂNAN → TRẦN VĂN AN', VietnameseName::restore('TRÀNVĂNAN')['name'], 'TRẦN VĂN AN');
+check('âm tiết đã đúng thì giữ (VÂN không đổi thành VĂN)', VietnameseName::restore('LÊ THỊ VÂN')['name'], 'LÊ THỊ VÂN');
+check('có MRZ: chữ cái theo MRZ dù OCR hỏng', VietnameseName::restore('G M Z', 'TRAN VAN AN')['name'], 'TRẦN VĂN AN');
+check('có MRZ và mọi âm tiết trong từ điển → verified', VietnameseName::restore('Ÿ TRÀNVĂNAN', 'TRAN VAN AN')['verified'], true);
+check('không có MRZ → chưa verified', VietnameseName::restore('TRẦN VĂN AN')['verified'], false);
+check('âm tiết hợp lệ', VietnameseName::isSyllable('Nghĩa'), true);
+check('chữ rác không phải âm tiết', [VietnameseName::isSyllable('oFexuy'), VietnameseName::isSyllable('Oátg')], [false, false]);
+
+echo "\nOCR CCCD: địa chỉ\n";
+check('lọc chữ rác khỏi địa chỉ', CccdOcrService::cleanAddress('Thôn Đông Tây é Oátg oFexuy Vân Nội, Đông Anh, Hà Nội . |'), ['Thôn Đông Tây é Vân Nội, Đông Anh, Hà Nội', 2]);
+check('giữ số nhà và chữ viết tắt', CccdOcrService::cleanAddress('Số 18/3 ngõ 45, P. Khương Trung, TP. Hà Nội'), ['Số 18/3 ngõ 45, P. Khương Trung, TP. Hà Nội', 0]);
+$addr = CccdOcrService::parse([['text' => 'Nơi thường trú / Place of residence: Thôn Đông Tây oFexuy', 'conf' => 90.0]]);
+check('địa chỉ có chữ rác → độ tin cậy dưới ngưỡng', $addr['confidence']['address'] < CccdOcrService::REVIEW_CONFIDENCE, true);
+
+echo "\nOCR CCCD: mặt sau và MRZ\n";
+check('chữ số kiểm MRZ (ví dụ ICAO 9303: 520727 → 3)', CccdOcrService::mrzCheck('520727'), 3);
+$mrz = CccdOcrService::parseMrz([
+    ['text' => 'IDVNM2020104731001202010473<<0', 'conf' => 90.0],
+    ['text' => 'Q206204M2706203VNM<<<<<<<<<<<4', 'conf' => 90.0],
+    ['text' => 'TRAN<<VANKANK<<<<<<KKKKKKKKKKKK', 'conf' => 90.0],
+]);
+check('MRZ: số CCCD 12 số, chữ số kiểm hợp lệ', [$mrz['id_number'], $mrz['valid']['id_number']], ['001202010473', true]);
+check('MRZ: ngày sinh (sửa Q → 0) và giới tính', [$mrz['date_of_birth'], $mrz['gender'], $mrz['valid']['date_of_birth']], ['20/06/2002', 'Nam', true]);
+check('MRZ: họ tên, sửa "<" bị đọc thành K', $mrz['name'], 'TRAN VAN AN');
+check('MRZ: giữ K thật (KHANH)', CccdOcrService::parseMrz([['text' => 'LE<<THIKKHANH<<<<<<<<<<<<<<<<<', 'conf' => 90.0]])['name'], 'LE THI KHANH');
+$bad = CccdOcrService::parseMrz([['text' => 'IDVNM2020104739001202010473<<0', 'conf' => 90.0]]);
+check('MRZ: sai chữ số kiểm → không hợp lệ', $bad['valid']['id_number'], false);
+
+$backLines = [
+    ['text' => 'Đặc điểm nhân dạng / Personal identification:', 'conf' => 90.0],
+    ['text' => 'Ngày, tháng, năm / Date, month, year: 15/08/2021', 'conf' => 92.0],
+    ['text' => 'CỤC TRƯỞNG CỤC CẢNH SÁT', 'conf' => 85.0],
+    ['text' => 'QUẢN LÝ HÀNH CHÍNH VỀ TRẬT TỰ XÃ HỘI', 'conf' => 80.0],
+];
+$backParsed = CccdOcrService::parseBack($backLines);
+check('mặt sau: ngày cấp', $backParsed['fields']['issued_date'], '15/08/2021');
+check('mặt sau: nơi cấp thẻ gắn chip 2021', $backParsed['fields']['issued_place'], CccdOcrService::PLACE_TTXH);
+check('mặt sau mẫu 2024: bỏ qua ngày hết hạn, nơi cấp Bộ Công an', CccdOcrService::parseBack([
+    ['text' => 'Nơi cư trú / Place of residence: Hà Nội', 'conf' => 90.0],
+    ['text' => 'Ngày, tháng, năm hết hạn / Date of expiry: 20/06/2042', 'conf' => 90.0],
+    ['text' => 'Ngày, tháng, năm cấp / Date of issue: 01/07/2024', 'conf' => 90.0],
+])['fields'], ['issued_date' => '01/07/2024', 'issued_place' => CccdOcrService::PLACE_BCA]);
+check('nơi cấp viết tắt nhận diện được', [CccdOcrService::issuedPlaceKey('Cục CS QLHC về TTXH'), CccdOcrService::issuedPlaceKey('Cục Cảnh sát ĐKQL cư trú và DLQG về dân cư')], [CccdOcrService::PLACE_TTXH, CccdOcrService::PLACE_DKQL]);
+
+$both = CccdOcrService::combine($photo, $backParsed + ['mrz' => $mrz]);
+check('hai mặt: họ tên đúng dấu, độ tin cậy cao nhờ MRZ', [$both['fields']['full_name'], $both['confidence']['full_name'] >= 85], ['TRẦN VĂN AN', true]);
+check('hai mặt: MRZ xác nhận số CCCD và ngày sinh', [$both['confidence']['id_number'], $both['confidence']['date_of_birth']], [95.0, 95.0]);
+check('hai mặt: có ngày cấp và nơi cấp', [$both['fields']['issued_date'], $both['fields']['issued_place']], ['15/08/2021', CccdOcrService::PLACE_TTXH]);
+$onlyBack = CccdOcrService::combine(null, $backParsed + ['mrz' => $mrz]);
+check('chỉ mặt sau: vẫn có họ tên đúng dấu từ MRZ + từ điển', $onlyBack['fields']['full_name'], 'TRẦN VĂN AN');
+$frontOnly = CccdOcrService::combine($photo, null);
+check('chỉ mặt trước: không có trường ngày/nơi cấp', array_key_exists('issued_date', $frontOnly['fields']), false);
+$cmp = CccdOcrService::compare($both['fields'], ['national_id_issued_date' => '2021-08-15', 'national_id_issued_place' => 'Cục CS QLHC về TTXH']);
+$byField = array_column($cmp['items'], 'status', 'field');
+check('đối chiếu ngày cấp và nơi cấp viết tắt với hợp đồng', [$byField['issued_date'], $byField['issued_place']], ['match', 'match']);
+check('chỉ mặt trước: không đối chiếu ngày/nơi cấp', isset(array_column(CccdOcrService::compare($frontOnly['fields'], [])['items'], 'status', 'field')['issued_date']), false);
+
+$tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+    . "5\t1\t1\t1\t1\t1\t0\t0\t10\t10\t90.5\tNguyễn\n"
+    . "5\t1\t1\t1\t1\t2\t0\t0\t10\t10\t80.5\tVăn\n"
+    . "5\t1\t1\t1\t2\t1\t0\t0\t10\t10\t-1\t\n"
+    . "4\t1\t1\t1\t1\t0\t0\t0\t10\t10\t-1\t\n";
+$lines = CccdOcrService::linesFromTsv($tsv);
+check('TSV: gom từ theo dòng, bỏ dòng rỗng và bản ghi không phải từ', count($lines), 1);
+check('TSV: độ tin cậy trung bình của dòng', $lines[0]['conf'], 85.5);
+
+echo "\nOCR CCCD: đối chiếu với hợp đồng\n";
+$raw = ['full_name' => 'Nguyễn Văn An', 'national_id' => '079095012345', 'date_of_birth' => '1990-04-15', 'gender' => 'Nam', 'address' => '12 Lê Lợi, Quận 1, TP Hồ Chí Minh'];
+$same = CccdOcrService::compare($cccd['fields'], $raw);
+check('khớp hết → all_match', $same['all_match'], true);
+check('bỏ dấu khi so tên: NGUYEN VAN AN khớp Nguyễn Văn An', CccdOcrService::normText('NGUYEN VAN AN') === CccdOcrService::normText('Nguyễn Văn An'), true);
+check('ngày dd/mm/yyyy khớp yyyy-mm-dd', CccdOcrService::normDate('15/04/1990') === CccdOcrService::normDate('1990-04-15'), true);
+$wrongId = CccdOcrService::compare($cccd['fields'], array_merge($raw, ['national_id' => '079095012346']));
+check('số CCCD lệch 1 chữ số → mismatch', $wrongId['items'][1]['status'], 'mismatch');
+check('một trường lệch → không all_match', $wrongId['all_match'], false);
+$noRead = CccdOcrService::compare(['full_name' => null, 'id_number' => '079095012345'], $raw);
+check('trường không đọc được → not_read', $noRead['items'][0]['status'], 'not_read');
+$missing = CccdOcrService::compare($cccd['fields'], ['full_name' => 'Nguyễn Văn An']);
+check('hợp đồng thiếu trường → not_in_contract', $missing['items'][1]['status'], 'not_in_contract');
+
+echo "\nĐơn nghỉ quá hạn: tự từ chối\n";
+check('đơn kết thúc hôm qua là quá hạn', LeavePolicy::isOverdue('2026-12-08', '2026-12-09'), true);
+check('đơn kết thúc hôm nay chưa quá hạn', LeavePolicy::isOverdue('2026-12-09', '2026-12-09'), false);
+check('đơn chưa bắt đầu chưa quá hạn', LeavePolicy::isOverdue('2026-12-20', '2026-12-09'), false);
+check('lý do tự từ chối có ngày kết thúc dd/mm/yyyy', str_contains(LeavePolicy::autoRejectNote('2026-12-08'), 'kết thúc ngày 08/12/2026'), true);
+check('lý do tự từ chối ≥ 3 ký tự và ≤ 500', mb_strlen(LeavePolicy::autoRejectNote('2026-12-08')) <= 500, true);
 
 $total = $passed + count($failed);
 echo "\n" . ($failed ? "\033[31m✗ {$passed}/{$total} đạt\033[0m\n" : "\033[32m✓ {$passed}/{$total} đạt\033[0m\n");

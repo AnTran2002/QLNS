@@ -62,9 +62,9 @@ describe("lib/hr", () => {
       schedule,
       period: { month_year: "2026-11", standard_days: 22 },
       attendanceRecords: [
-        { work_date: "2026-11-02", status: "PRESENT" },
-        { work_date: "2026-11-03", status: "LATE" },
-        { work_date: "2026-11-04", status: "REMOTE" },
+        { work_date: "2026-11-02", status: "PRESENT", check_in: "08:25:00", check_out: "17:40:00" },
+        { work_date: "2026-11-03", status: "LATE", check_in: "08:45:00", check_out: "17:40:00" },
+        { work_date: "2026-11-04", status: "REMOTE", check_in: "08:10:00", check_out: "17:20:00" },
       ],
       now: new Date(2026, 10, 4, 18, 0), // T4 04/11 sau giờ tan ca
     });
@@ -75,10 +75,10 @@ describe("lib/hr", () => {
     const schedule = { monday: "08:30 - 17:30", tuesday: "08:30 - 17:30", wednesday: "08:30 - 17:30", thursday: "08:30 - 17:30", friday: "08:30 - 17:30" };
     const workedDates = ["02", "03", "04", "05", "06", "09", "10", "11", "12", "13", "16", "17", "18"];
     const attendanceRecords = [
-      ...workedDates.map((day) => ({ work_date: `2026-11-${day}`, status: "PRESENT" })),
+      ...workedDates.map((day) => ({ work_date: `2026-11-${day}`, status: "PRESENT", check_in: "08:25:00", check_out: "17:40:00" })),
       { work_date: "2026-11-19", status: "LEAVE" },
       { work_date: "2026-11-20", status: "ABSENT" },
-      { work_date: "2026-11-26", status: "PRESENT" },
+      { work_date: "2026-11-26", status: "PRESENT", check_in: "08:25:00", check_out: null },
     ];
     const r = monthToDateEarnings({
       contract: { base_salary: 20_000_000, allowance: 2_000_000 },
@@ -88,6 +88,28 @@ describe("lib/hr", () => {
       now: new Date(2026, 10, 26, 12, 0),
     });
     expect(r).toMatchObject({ workedDays: 13, standardDays: 22, dailyRate: 1_000_000, earned: 13_000_000 });
+  });
+
+  it("ngày hôm nay chỉ có giờ vào (quên check out) sau giờ tan ca vẫn không được tính công", () => {
+    const r = monthToDateEarnings({
+      contract: { base_salary: 20_000_000, allowance: 2_000_000 },
+      schedule: { thursday: "08:30 - 17:30" },
+      period: { month_year: "2026-12", standard_days: 23 },
+      attendanceRecords: [{ work_date: "2026-12-03", status: "PRESENT", check_in: "08:25:00", check_out: null }],
+      now: new Date(2026, 11, 3, 18, 30),
+    });
+    expect(r).toMatchObject({ workedDays: 0, earned: 0 });
+  });
+
+  it("công tác được tính công dù không có giờ vào/ra (khớp AttendanceDayPolicy)", () => {
+    const r = monthToDateEarnings({
+      contract: { base_salary: 23_000_000, allowance: 0 },
+      schedule: { monday: "08:30 - 17:30", tuesday: "08:30 - 17:30" },
+      period: { month_year: "2026-12", standard_days: 23 },
+      attendanceRecords: [{ work_date: "2026-12-01", status: "BUSINESS_TRIP", check_in: null, check_out: null }],
+      now: new Date(2026, 11, 8, 12, 0),
+    });
+    expect(r).toMatchObject({ workedDays: 1, earned: 1_000_000 });
   });
 });
 

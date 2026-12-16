@@ -19,12 +19,16 @@ class ContractValidator extends BaseModel
     private array $missing = [];
     private array $errors = [];
     private array $warnings = [];
+    /** Nhân viên đang được chuyển chính thức: CCCD/email của chính họ không tính là trùng. */
+    private ?int $exceptUserId = null;
 
     /**
      * @param array $raw [key => chuỗi] từ ContractReader hoặc form
+     * @param ?int $exceptUserId id nhân viên hiện hữu (khi chuyển hợp đồng thử việc sang chính thức)
      */
-    public function validate(array $raw): array
+    public function validate(array $raw, ?int $exceptUserId = null): array
     {
+        $this->exceptUserId = $exceptUserId;
         $this->data = $this->missing = $this->errors = $this->warnings = [];
         $fields = ContractSchema::fields();
 
@@ -385,8 +389,13 @@ class ContractValidator extends BaseModel
         ];
         foreach ($checks as [$field, $sql, $message]) {
             if (!empty($d[$field])) {
+                $params = [$d[$field]];
+                if ($this->exceptUserId !== null && in_array($field, ['national_id', 'email'], true)) {
+                    $sql .= ' AND id <> ?';
+                    $params[] = $this->exceptUserId;
+                }
                 $stmt = $this->db->prepare($sql);
-                $stmt->execute([$d[$field]]);
+                $stmt->execute($params);
                 if ($stmt->fetch()) {
                     $this->error($field, $message);
                 }

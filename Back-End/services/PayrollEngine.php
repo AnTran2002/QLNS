@@ -68,12 +68,9 @@ class PayrollEngine
         $bonus = max(0.0, (float) ($in['bonus'] ?? 0));
         $advance = max(0.0, (float) ($in['advance'] ?? 0));
         $deduction = max(0.0, (float) ($in['deduction'] ?? 0));
-        // Giờ lương bị trừ vì đi muộn (0,5 hoặc 1 giờ mỗi ngày muộn), tính theo lương giờ ở bước 3.
-        // Có danh sách từng ngày muộn thì tổng giờ lấy từ đó, để số tiền khớp đúng với từng dòng hiển thị.
-        $lateDays = (array) ($in['late_days'] ?? []);
-        $lateHours = $lateDays !== []
-            ? array_sum(array_map(fn ($d) => max(0.0, (float) $d['hours']), $lateDays))
-            : max(0.0, (float) ($in['late_hours'] ?? 0));
+        // Không trừ lương khi đi muộn: BLLĐ 2019 Điều 127 khoản 2 cấm cắt lương thay cho xử lý kỷ luật.
+        // Đi muộn vẫn được ghi nhận trong chấm công, nhưng không ảnh hưởng số tiền lương.
+        $lateHours = 0.0;
         // Thu hồi tiền đã chi sai của kỳ trước (số dương = số tiền cần thu hồi; bị giới hạn 30% thực nhận).
         $recovery = max(0.0, (float) ($in['recovery'] ?? 0));
         // Phần phụ cấp được miễn thuế TNCN (không vượt phụ cấp thực nhận).
@@ -155,20 +152,8 @@ class PayrollEngine
         }
 
         // ---- 2 + tổng Gross ----
-        $lateDeduction = $lateHours * $hourlyRate;
-        // Từng ngày đi muộn: giờ vào, số phút muộn, số giờ bị trừ và lý do (hiển thị trên phiếu lương).
+        $lateDeduction = 0.0;
         $lateLines = [];
-        foreach ((array) ($in['late_days'] ?? []) as $ld) {
-            $lineAmount = (float) $ld['hours'] * $hourlyRate;
-            $lateLines[] = [
-                'key' => 'late_' . $ld['date'],
-                'label' => 'Đi muộn ngày ' . date('d/m/Y', strtotime((string) $ld['date'])),
-                'reason' => 'Vào lúc ' . $ld['check_in'] . ', muộn ' . (int) $ld['minutes'] . ' phút (' . ((int) $ld['minutes'] <= 30 ? '1–30 phút: trừ 0,5 giờ' : '31–60 phút: trừ 1 giờ') . ' lương)',
-                'hours' => (float) $ld['hours'],
-                'unit_rate' => round($hourlyRate, 2),
-                'amount' => round(-$lineAmount, 2),
-            ];
-        }
         $grossSalary = $proRatedBaseSalary + $allowance + $otPay + $priorAdjustment + $bonus - $lateDeduction;
 
         // ---- 4. Bảo hiểm bắt buộc ----
@@ -181,18 +166,37 @@ class PayrollEngine
         // BHXH/BHYT/BHTN được trích theo tiền lương thực trả trong kỳ. Không có lương (không đi làm, không OT,
         // không thưởng) thì không trích và không tính phần công ty đóng; phần $siBase vẫn dùng cho trợ cấp ốm đau.
         $insuranceWage = $proRatedBaseSalary + $otPay + $bonus;
-        $contributes = $insuranceWage > 0;
+        // Luật BHXH 2024 (khoản 5 Điều 33): không được hưởng lương từ 14 ngày làm việc trở lên trong tháng
+        // thì không đóng BHXH tháng đó (cả phần người lao động và người sử dụng lao động).
+        // Ngày ốm được BHXH trợ cấp không tính vào số ngày không lương.
+        // Chỉ đếm các ngày đã qua (elapsed_standard_days); ngày chưa tới của kỳ đang mở không được tính là nghỉ không lương.
+        $elapsedDays = isset($in['elapsed_standard_days'])
+            ? min($standardDays, max(0.0, (float) $in['elapsed_standard_days']))
+            : $standardDays;
+        $unpaidWorkDays = max(0.0, $elapsedDays - $paidDays - max(0.0, (float) ($in['sick_leave_days'] ?? 0)));
+        $contributes = $insuranceWage > 0 && $unpaidWorkDays < PayrollConfig::BHXH_UNPAID_DAYS_THRESHOLD;
+        // Lương đóng BH theo ngày công thực tế trong kỳ: (ngày đi làm + ngày nghỉ hưởng lương) ÷ công chuẩn.
+        // Đây là ước tính để nhân sự xem xét đóng; hệ thống chưa ghi nhận việc đã nộp BHXH.
+        $contribRatio = $standardDays > 0 ? min(1.0, $paidDays / $standardDays) : 0.0;
+        $contribSi = $contributes ? $siBase * $contribRatio : 0.0;
+        $contribUi = $contributes ? $uiBase * $contribRatio : 0.0;
         $insuranceSpec = [
-            'bhxh' => ['Bảo hiểm xã hội (BHXH)', $contributes ? $siBase : 0.0, $siCap],
-            'bhyt' => ['Bảo hiểm y tế (BHYT)', $contributes ? $siBase : 0.0, $siCap],
-            'bhtn' => ['Bảo hiểm thất nghiệp (BHTN)', $contributes ? $uiBase : 0.0, $uiCap],
+            'bhxh' => ['Bảo hiểm xã hội (BHXH)', $contribSi, $siCap],
+            'bhyt' => ['Bảo hiểm y tế (BHYT)', $contribSi, $siCap],
+            'bhtn' => ['Bảo hiểm thất nghiệp (BHTN)', $contribUi, $uiCap],
         ];
+        $daysText = rtrim(rtrim(number_format($paidDays, 1, ',', ''), '0'), ',');
+        $standardText = rtrim(rtrim(number_format($standardDays, 1, ',', ''), '0'), ',');
         $employerLines = [];
         $employerTotal = 0.0;
         foreach ($insuranceSpec as $key => [$label, $base, $cap]) {
             $rate = PayrollConfig::EMPLOYEE_RATES[$key];
             $amount = $base * $rate;
             $socialInsurance += $amount;
+            $fullBase = $key === 'bhtn' ? $uiBase : $siBase;
+            $formula = $contributes && $contribRatio < 1
+                ? self::money($fullBase) . ' × ' . $daysText . '/' . $standardText . ' ngày × ' . self::pct($rate)
+                : self::money($base) . ' × ' . self::pct($rate);
             $insuranceLines[] = [
                 'key' => $key,
                 'label' => $label,
@@ -200,7 +204,7 @@ class PayrollEngine
                 'base' => round($base, 2),
                 'cap' => $cap,
                 'capped' => $insuranceSalary > $cap,
-                'formula' => self::money($base) . ' × ' . self::pct($rate),
+                'formula' => $formula,
                 'amount' => round($amount, 2),
             ];
             $employerRate = PayrollConfig::EMPLOYER_RATES[$key];
@@ -343,7 +347,9 @@ class PayrollEngine
             $notes[] = 'Thu nhập sau giảm trừ chưa đến ngưỡng chịu thuế nên thuế TNCN = 0đ.';
         }
         if (!$contributes && $insuranceSalary > 0) {
-            $notes[] = 'Kỳ này không có lương thực trả nên không trích BHXH/BHYT/BHTN (đóng theo tiền lương thực trả).';
+            $notes[] = $insuranceWage <= 0
+                ? 'Kỳ này không có lương thực trả nên không trích BHXH/BHYT/BHTN.'
+                : 'Không được hưởng lương từ ' . PayrollConfig::BHXH_UNPAID_DAYS_THRESHOLD . ' ngày làm việc trở lên trong tháng (' . self::num($unpaidWorkDays) . ' ngày) nên không đóng BHXH/BHYT/BHTN tháng này (Luật BHXH 2024, khoản 5 Điều 33).';
         }
 
         $breakdown = [

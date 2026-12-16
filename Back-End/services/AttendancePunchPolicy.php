@@ -21,6 +21,25 @@ final class AttendancePunchPolicy
     /** Hết hạn chấm vào trong ngày. Sau mốc này, ngày đó không được tính công. */
     public const CHECKIN_DEADLINE = '09:30';
 
+    /**
+     * Ngày $date có phải ngày làm việc theo hợp đồng không.
+     * Chủ nhật luôn nghỉ; thứ Bảy chỉ làm khi hợp đồng có từ 6 ngày/tuần; ngày lễ nghỉ.
+     */
+    public static function isWorkingDay(string $date, float $workingDaysPerWeek, bool $isHoliday): bool
+    {
+        if ($isHoliday) {
+            return false;
+        }
+        $weekday = (int) date('N', strtotime($date)); // 1 = thứ Hai ... 7 = Chủ nhật
+        if ($weekday === 7) {
+            return false;
+        }
+        if ($weekday === 6) {
+            return $workingDaysPerWeek >= 6;
+        }
+        return true;
+    }
+
     /** IP $ip có nằm trong một trong các CIDR không. Hỗ trợ IPv4 và IPv6 cơ bản (::1). */
     public static function ipInNetworks(string $ip, array $cidrs): bool
     {

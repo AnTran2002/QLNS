@@ -55,7 +55,8 @@ final class PolicyFacts
             ['title' => 'Quy tắc hệ thống › Nghỉ phép năm', 'body' => sprintf(
                 "Quỹ phép năm cơ bản %d ngày. Năm đầu làm việc tính theo tỉ lệ số tháng còn lại, tính cả tháng vào làm.\n"
                 . "Cứ đủ %d năm thâm niên được cộng thêm 1 ngày phép.\n"
-                . "Một đơn nghỉ phép tối đa %d ngày làm việc. Phép năm không được dưới %d ngày theo hợp đồng.",
+                . "Một đơn nghỉ phép tối đa %d ngày làm việc. Phép năm không được dưới %d ngày theo hợp đồng.\n"
+                . 'Đơn còn chờ duyệt mà ngày kết thúc đã qua sẽ được hệ thống tự từ chối, kèm lý do và thông báo cho nhân viên. Muốn nghỉ thì tạo đơn mới.',
                 LeavePolicy::BASE_ANNUAL_DAYS, LeavePolicy::SENIORITY_STEP_YEARS, LeavePolicy::MAX_WORKDAYS, PayrollConfig::MIN_ANNUAL_LEAVE_DAYS
             )],
             ['title' => 'Quy tắc hệ thống › Nghỉ việc riêng có lương', 'body' => self::personalEvents()],
@@ -64,6 +65,11 @@ final class PolicyFacts
                 "Trợ cấp ốm đau bằng %d%% lương đóng bảo hiểm theo ngày công.\n"
                 . 'Số ngày ốm được hưởng trong năm phụ thuộc số năm đóng BHXH: dưới 15 năm 30 ngày, từ 15 đến dưới 30 năm 40 ngày, từ 30 năm trở lên 60 ngày.',
                 (int) round(PayrollConfig::SICK_BENEFIT_RATE * 100)
+            )],
+            ['title' => 'Quy tắc hệ thống › Bảo hiểm khi nghỉ không lương', 'body' => sprintf(
+                "Người không được hưởng lương từ %d ngày làm việc trở lên trong tháng thì không đóng BHXH, BHYT, BHTN tháng đó, cả phần người lao động và người sử dụng lao động (Luật BHXH 2024, khoản 5 Điều 33).\n"
+                . 'Ngày ốm được BHXH trợ cấp không tính là ngày không lương. Kỳ đang mở chỉ đếm các ngày đã qua.',
+                PayrollConfig::BHXH_UNPAID_DAYS_THRESHOLD
             )],
             ['title' => 'Quy tắc hệ thống › Thử việc', 'body' => sprintf(
                 "Thời gian thử việc tối đa: quản lý doanh nghiệp %d ngày; trình độ cao đẳng trở lên %d ngày; trung cấp và kỹ thuật viên %d ngày; công việc khác %d ngày làm việc.\n"
@@ -74,10 +80,17 @@ final class PolicyFacts
             )],
             ['title' => 'Quy tắc hệ thống › Chấm công khuôn mặt và giờ làm việc', 'body' => sprintf(
                 "Ca hành chính từ %s đến %s. Chấm vào đến hết %s; sau %s không được tính công trong ngày.\n"
-                . 'Giờ làm tính trong ca, trừ 1 giờ nghỉ trưa cố định, tối đa 8 giờ mỗi ngày.',
+                . "Giờ làm tính trong ca, trừ 1 giờ nghỉ trưa cố định, tối đa 8 giờ mỗi ngày.\n"
+                . 'Đi muộn (chấm vào sau 08:30 nhưng trước 09:30) vẫn được tính 1 công và không bị trừ lương.',
                 AttendancePunchPolicy::SHIFT_START, AttendancePunchPolicy::SHIFT_END,
                 AttendancePunchPolicy::CHECKIN_DEADLINE, AttendancePunchPolicy::CHECKIN_DEADLINE
             )],
+            ['title' => 'Quy tắc hệ thống › Trạng thái ngày công', 'body' => "PRESENT: đi làm tại văn phòng.\n"
+                . "LATE: đi làm tại văn phòng nhưng vào sau 08:30; vẫn tính công.\n"
+                . "REMOTE: làm việc từ xa theo phiếu đã được HR duyệt; được tính công.\n"
+                . "BUSINESS_TRIP: công tác theo phiếu đã được HR duyệt; tính đủ ngày công.\n"
+                . "LEAVE: nghỉ phép theo đơn đã được HR duyệt. Đây không phải trạng thái làm việc từ xa.\n"
+                . 'ABSENT: nghỉ không phép hoặc chấm công quá hạn; không tính công.'],
             ['title' => 'Quy tắc hệ thống › Làm từ xa và công tác', 'body' => sprintf(
                 "Làm từ xa tối đa %d ngày mỗi tháng, phiếu nằm trong một tháng.\n"
                 . 'Công tác tối đa %d ngày làm việc mỗi phiếu. Phiếu do HR duyệt; người tạo phiếu không tự duyệt.',
@@ -124,7 +137,7 @@ final class PolicyFacts
             ['title' => 'Hướng dẫn màn hình › Nhân viên', 'body' => "Cá nhân: Tổng quan, Hồ sơ, Phiếu lương (xem và tải phiếu đã chi), Đồng nghiệp (cùng phòng ban), Thông báo.\n"
                 . "Chấm công & thời gian: Chấm công (xem ngày công theo ngày), Chấm công khuôn mặt (đăng ký khuôn mặt, chấm vào/ra tại văn phòng; làm từ xa thì chấm bằng mã OTP), Làm thêm giờ (tạo phiếu OT, xem trạng thái duyệt), Nghỉ phép (tạo đơn, xem quỹ phép), Từ xa & công tác (tạo phiếu và báo cáo tuần).\n"
                 . 'Trợ lý Poly AI nằm ở nút tròn góc dưới phải.'],
-            ['title' => 'Hướng dẫn màn hình › Nhân sự (HR)', 'body' => "Nhân sự: Tổng quan, Hợp đồng và hồ sơ (tạo, gia hạn, chấm dứt, phụ lục hợp đồng), Nhân viên, Phòng ban.\n"
+            ['title' => 'Hướng dẫn màn hình › Nhân sự (HR)', 'body' => "Nhân sự: Tổng quan, Hợp đồng & hồ sơ (Hợp đồng: tạo, gia hạn, chấm dứt, phụ lục; Hồ sơ: tải hợp đồng .docx, đọc CCCD, duyệt hồ sơ để tạo tài khoản), Nhân viên, Phòng ban.\n"
                 . "Chấm công và thời gian: Nghỉ phép (duyệt đơn), Làm thêm giờ (duyệt phiếu OT, phiếu ngoại lệ), Từ xa và công tác (duyệt phiếu, theo dõi báo cáo tuần thiếu), Mạng văn phòng (dải IP dùng để chấm khuôn mặt)."],
             ['title' => 'Hướng dẫn màn hình › Kế toán', 'body' => "Tổng quan; Chấm công và OT (lưới ngày công và OT theo phiếu đã duyệt, kiểm tra OT); Bảng lương (tính lương, khoá sổ, đánh dấu đã chi, xuất bảng chuyển khoản và phiếu lương)."],
         ];

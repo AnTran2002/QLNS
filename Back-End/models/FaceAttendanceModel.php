@@ -2,6 +2,7 @@
 
 /** Chấm công khuôn mặt tại văn phòng (migration 026). */
 require_once __DIR__ . '/../services/AttendancePunchPolicy.php';
+require_once __DIR__ . '/../services/PublicHolidays.php';
 
 class FaceAttendanceModel extends BaseModel
 {
@@ -63,6 +64,24 @@ class FaceAttendanceModel extends BaseModel
             'INSERT INTO face_templates (user_id, descriptor, consent_at) VALUES (:u, :d, NOW())
              ON DUPLICATE KEY UPDATE descriptor = VALUES(descriptor), consent_at = NOW(), enrolled_at = CURRENT_TIMESTAMP'
         )->execute(['u' => $userId, 'd' => json_encode(array_map('floatval', $descriptor))]);
+    }
+
+    /** Số ngày làm việc/tuần theo hợp đồng đang hiệu lực (mặc định 5 nếu chưa có hợp đồng). */
+    public function workingDaysPerWeek(int $userId): float
+    {
+        $stmt = $this->db->prepare("SELECT working_days_per_week FROM contracts WHERE user_id = :u AND status = 'ACTIVE' ORDER BY id DESC LIMIT 1");
+        $stmt->execute(['u' => $userId]);
+        $days = $stmt->fetchColumn();
+        return $days === false || $days === null ? 5.0 : (float) $days;
+    }
+
+    public function isPublicHoliday(string $date): bool
+    {
+        $year = (int) substr($date, 0, 4);
+        PublicHolidays::ensureYear($this->db, $year);
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM public_holidays WHERE holiday_date = :d');
+        $stmt->execute(['d' => $date]);
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     public function todayRecord(int $userId, string $date): ?array

@@ -40,3 +40,10 @@ define('PATH_CONTROLLER', PATH_ROOT . 'controllers/');
 define('PATH_MODEL', PATH_ROOT . 'models/');
 define('PATH_VIEW', PATH_ROOT . 'views/');
 define('PATH_ASSETS_UPLOADS', PATH_ROOT . 'assets/uploads/');
+
+// Hộp thư nhận hồ sơ ứng tuyển (Gmail dùng chung). Cần bật IMAP trong Gmail và extension imap trong php.ini.
+// IMAP_PASS là MẬT KHẨU ỨNG DỤNG của Gmail, không phải mật khẩu đăng nhập.
+define('IMAP_HOST', 'imap.gmail.com');
+define('IMAP_PORT', 993);
+define('IMAP_USER', 'tuyendung@example.com');
+define('IMAP_PASS', '');

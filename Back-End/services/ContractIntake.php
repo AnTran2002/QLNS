@@ -2,6 +2,8 @@
 
 require_once __DIR__ . '/ContractReader.php';
 require_once __DIR__ . '/ContractValidator.php';
+require_once __DIR__ . '/ContractTemplate.php';
+require_once __DIR__ . '/../models/ContractDocumentModel.php';
 
 class ContractIntakeException extends RuntimeException
 {
@@ -108,6 +110,109 @@ class ContractIntake
             'uploaded_by' => $uploadedBy,
         ]);
         return [$id, $validation, $result['data']];
+    }
+
+    /**
+     * Tạo hồ sơ nháp từ thông tin ứng viên (OCR CCCD + nhân sự nhập thêm): sinh file .docx đã điền sẵn để in và ký.
+     * Cho phép còn thiếu trường (nhân sự bổ sung sau); chỉ chặn khi có nội dung vi phạm pháp luật.
+     * @return array [document_id, validation, dữ liệu đã chuẩn hoá]
+     * @throws ContractIntakeException
+     */
+    public static function createDraft(array $raw, int $uploadedBy, ?int $userId = null): array
+    {
+        $result = (new ContractValidator())->validate($raw, $userId);
+        $validation = self::summary($result);
+        if (!$result['ok']) {
+            throw new ContractIntakeException(
+                'Thông tin có ' . count($result['errors']) . ' nội dung vi phạm quy định, không thể tạo hợp đồng',
+                422,
+                ['validation' => $validation, 'extracted' => $result['data']]
+            );
+        }
+        $bytes = ContractTemplate::build(self::prefillFromRaw($raw));
+        $stored = bin2hex(random_bytes(16)) . '.docx';
+        if (file_put_contents(self::storageDir() . $stored, $bytes) === false) {
+            throw new ContractIntakeException('Không lưu được file hợp đồng', 500);
+        }
+        $name = 'HDLD-' . self::slug($result['data']['full_name'] ?? 'ung-vien') . '.docx';
+        $id = (new ContractDocumentModel())->create([
+            'contract_number' => $result['data']['contract_number'],
+            'source' => 'GENERATED',
+            'original_filename' => $name,
+            'stored_path' => $stored,
+            'file_hash' => hash('sha256', $bytes),
+            'scan_filename' => null,
+            'scan_path' => null,
+            'extracted_data' => json_encode(['raw' => $raw, 'data' => $result['data']], JSON_UNESCAPED_UNICODE),
+            'validation' => json_encode($validation, JSON_UNESCAPED_UNICODE),
+            'uploaded_by' => $uploadedBy,
+            'user_id' => $userId,
+        ]);
+        return [$id, $validation, $result['data']];
+    }
+
+    /**
+     * Sửa hồ sơ nháp GENERATED trước khi có bản scan: sinh lại file .docx và thay file cũ.
+     * @throws ContractIntakeException
+     */
+    public static function updateDraft(int $id, array $raw): array
+    {
+        $model = new ContractDocumentModel();
+        $doc = $model->find($id, true);
+        if (!$doc) {
+            throw new ContractIntakeException('Không tìm thấy hồ sơ hợp đồng', 404);
+        }
+        if ($doc['source'] !== 'GENERATED') {
+            throw new ContractIntakeException('Chỉ sửa được hồ sơ tạo từ thông tin ứng viên', 409);
+        }
+        if ($doc['status'] !== 'PENDING_REVIEW') {
+            throw new ContractIntakeException('Hồ sơ đã được xử lý', 409);
+        }
+        if ($doc['scan_path']) {
+            throw new ContractIntakeException('Hồ sơ đã có bản scan đã ký — không sửa nội dung nữa', 409);
+        }
+        $result = (new ContractValidator())->validate($raw, $doc['user_id'] !== null ? (int) $doc['user_id'] : null);
+        $validation = self::summary($result);
+        if (!$result['ok']) {
+            throw new ContractIntakeException(
+                'Thông tin có ' . count($result['errors']) . ' nội dung vi phạm quy định, không thể lưu',
+                422,
+                ['validation' => $validation, 'extracted' => $result['data']]
+            );
+        }
+        $bytes = ContractTemplate::build(self::prefillFromRaw($raw));
+        $stored = bin2hex(random_bytes(16)) . '.docx';
+        if (file_put_contents(self::storageDir() . $stored, $bytes) === false) {
+            throw new ContractIntakeException('Không lưu được file hợp đồng', 500);
+        }
+        $model->updateDraft($id, [
+            'contract_number' => $result['data']['contract_number'],
+            'original_filename' => 'HDLD-' . self::slug($result['data']['full_name'] ?? 'ung-vien') . '.docx',
+            'stored_path' => $stored,
+            'file_hash' => hash('sha256', $bytes),
+            'extracted_data' => json_encode(['raw' => $raw, 'data' => $result['data']], JSON_UNESCAPED_UNICODE),
+            'validation' => json_encode($validation, JSON_UNESCAPED_UNICODE),
+        ]);
+        @unlink(self::storageDir() . basename($doc['stored_path']));
+        return [$id, $validation, $result['data']];
+    }
+
+    /** Chỉ giữ các trường là chuỗi từ form/OCR để điền vào mẫu; giá trị lạ bị bỏ. */
+    private static function prefillFromRaw(array $raw): array
+    {
+        $out = [];
+        foreach (ContractSchema::fields() as $key => $_def) {
+            if (isset($raw[$key]) && is_scalar($raw[$key])) {
+                $out[$key] = trim((string) $raw[$key]);
+            }
+        }
+        return $out;
+    }
+
+    private static function slug(string $s): string
+    {
+        $ascii = preg_replace('/[^A-Za-z0-9]+/', '-', ContractSchema::stripDiacritics($s));
+        return trim((string) $ascii, '-') ?: 'ung-vien';
     }
 
     /** Lưu bản scan bổ sung cho hồ sơ đã có. Trả về [tên gốc, đường dẫn lưu]. */

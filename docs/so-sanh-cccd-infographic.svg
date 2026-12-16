@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="930" viewBox="0 0 1100 930" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1100" height="930" fill="#ffffff"/>
+
+  <!-- Tiêu đề -->
+  <text x="40" y="50" font-size="28" font-weight="700" fill="#111827">Đọc CCCD bằng AI cloud hay OCR cục bộ?</text>
+  <text x="40" y="80" font-size="14" fill="#6b7280">Tóm tắt so sánh · chi tiết: docs/so-sanh-doc-cccd-ai-cloud-va-ocr-cuc-bo.md</text>
+
+  <!-- Chú thích màu -->
+  <circle cx="700" cy="74" r="7" fill="#16a34a"/>
+  <text x="712" y="79" font-size="13" fill="#374151">Thuận lợi</text>
+  <circle cx="800" cy="74" r="7" fill="#ca8a04"/>
+  <text x="812" y="79" font-size="13" fill="#374151">Cần lưu ý</text>
+  <circle cx="900" cy="74" r="7" fill="#dc2626"/>
+  <text x="912" y="79" font-size="13" fill="#374151">Rủi ro</text>
+
+  <!-- Tiêu đề cột -->
+  <rect x="360" y="104" width="340" height="44" rx="10" fill="#4f46e5"/>
+  <text x="530" y="131" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">A · AI cloud (Haiku 5.5)</text>
+  <rect x="720" y="104" width="340" height="44" rx="10" fill="#0f766e"/>
+  <text x="890" y="131" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">B · OCR cục bộ (Tesseract)</text>
+
+  <!-- Hàng 1: Dữ liệu rời máy chủ -->
+  <text x="40" y="197" font-size="16" font-weight="600" fill="#111827">Dữ liệu rời máy chủ</text>
+  <rect x="360" y="170" width="340" height="52" rx="8" fill="#fee2e2"/>
+  <text x="376" y="192" font-size="15" font-weight="700" fill="#991b1b">Có: ảnh gửi ra ngoài</text>
+  <text x="376" y="210" font-size="13" fill="#7f1d1d">qua OpenRouter, model ở nước ngoài</text>
+  <rect x="720" y="170" width="340" height="52" rx="8" fill="#dcfce7"/>
+  <text x="736" y="192" font-size="15" font-weight="700" fill="#166534">Không</text>
+  <text x="736" y="210" font-size="13" fill="#14532d">xử lý trên máy chủ công ty</text>
+
+  <!-- Hàng 2: Rủi ro chuyển dữ liệu -->
+  <text x="40" y="257" font-size="16" font-weight="600" fill="#111827">Rủi ro chuyển dữ liệu ra nước ngoài</text>
+  <rect x="360" y="230" width="340" height="52" rx="8" fill="#fee2e2"/>
+  <text x="376" y="252" font-size="15" font-weight="700" fill="#991b1b">Cao</text>
+  <text x="376" y="270" font-size="13" fill="#7f1d1d">cần đánh giá chuyển dữ liệu</text>
+  <rect x="720" y="230" width="340" height="52" rx="8" fill="#dcfce7"/>
+  <text x="736" y="252" font-size="15" font-weight="700" fill="#166534">Thấp</text>
+  <text x="736" y="270" font-size="13" fill="#14532d">không phát sinh chuyển dữ liệu</text>
+
+  <!-- Hàng 3: Đồng ý của nhân viên -->
+  <text x="40" y="317" font-size="16" font-weight="600" fill="#111827">Đồng ý của nhân viên</text>
+  <rect x="360" y="290" width="340" height="52" rx="8" fill="#fee2e2"/>
+  <text x="376" y="312" font-size="15" font-weight="700" fill="#991b1b">Gần như bắt buộc</text>
+  <text x="376" y="330" font-size="13" fill="#7f1d1d">nên có văn bản đồng ý riêng</text>
+  <rect x="720" y="290" width="340" height="52" rx="8" fill="#fef9c3"/>
+  <text x="736" y="312" font-size="15" font-weight="700" fill="#854d0e">Thông báo mục đích</text>
+  <text x="736" y="330" font-size="13" fill="#713f12">mức yêu cầu thấp hơn</text>
+
+  <!-- Hàng 4: Độ chính xác -->
+  <text x="40" y="377" font-size="16" font-weight="600" fill="#111827">Độ chính xác với CCCD tiếng Việt</text>
+  <rect x="360" y="350" width="340" height="52" rx="8" fill="#dcfce7"/>
+  <text x="376" y="372" font-size="15" font-weight="700" fill="#166534">Thường cao</text>
+  <text x="376" y="390" font-size="13" fill="#14532d">hiểu bố cục và dấu tiếng Việt</text>
+  <rect x="720" y="350" width="340" height="52" rx="8" fill="#fef9c3"/>
+  <text x="736" y="372" font-size="15" font-weight="700" fill="#854d0e">Phụ thuộc chất lượng ảnh</text>
+  <text x="736" y="390" font-size="13" fill="#713f12">ảnh mờ, lóa thường lỗi</text>
+
+  <!-- Hàng 5: Chi phí -->
+  <text x="40" y="437" font-size="16" font-weight="600" fill="#111827">Chi phí</text>
+  <rect x="360" y="410" width="340" height="52" rx="8" fill="#fef9c3"/>
+  <text x="376" y="432" font-size="15" font-weight="700" fill="#854d0e">Trả theo ảnh</text>
+  <text x="376" y="450" font-size="13" fill="#713f12">phát sinh cho mỗi hồ sơ</text>
+  <rect x="720" y="410" width="340" height="52" rx="8" fill="#dcfce7"/>
+  <text x="736" y="432" font-size="15" font-weight="700" fill="#166534">Không phí bản quyền</text>
+  <text x="736" y="450" font-size="13" fill="#14532d">nhưng tốn công cấu hình</text>
+
+  <!-- Hàng 6: Tốc độ -->
+  <text x="40" y="497" font-size="16" font-weight="600" fill="#111827">Tốc độ</text>
+  <rect x="360" y="470" width="340" height="52" rx="8" fill="#dcfce7"/>
+  <text x="376" y="492" font-size="15" font-weight="700" fill="#166534">Vài giây mỗi ảnh</text>
+  <text x="376" y="510" font-size="13" fill="#14532d">phụ thuộc đường truyền mạng</text>
+  <rect x="720" y="470" width="340" height="52" rx="8" fill="#dcfce7"/>
+  <text x="736" y="492" font-size="15" font-weight="700" fill="#166534">Nhanh</text>
+  <text x="736" y="510" font-size="13" fill="#14532d">nếu máy chủ đủ mạnh</text>
+
+  <!-- Hàng 7: Công triển khai -->
+  <text x="40" y="557" font-size="16" font-weight="600" fill="#111827">Công triển khai</text>
+  <rect x="360" y="530" width="340" height="52" rx="8" fill="#fef9c3"/>
+  <text x="376" y="552" font-size="15" font-weight="700" fill="#854d0e">Vừa</text>
+  <text x="376" y="570" font-size="13" fill="#713f12">thêm ảnh vào OpenRouterClient</text>
+  <rect x="720" y="530" width="340" height="52" rx="8" fill="#fef9c3"/>
+  <text x="736" y="552" font-size="15" font-weight="700" fill="#854d0e">Cao hơn</text>
+  <text x="736" y="570" font-size="13" fill="#713f12">cài đặt, tiền xử lý ảnh, đo độ chính xác</text>
+
+  <!-- Hàng 8: Phụ thuộc bên thứ ba -->
+  <text x="40" y="617" font-size="16" font-weight="600" fill="#111827">Phụ thuộc bên thứ ba</text>
+  <rect x="360" y="590" width="340" height="52" rx="8" fill="#fee2e2"/>
+  <text x="376" y="612" font-size="15" font-weight="700" fill="#991b1b">Có</text>
+  <text x="376" y="630" font-size="13" fill="#7f1d1d">lỗi, quota hoặc đổi giá đều ảnh hưởng</text>
+  <rect x="720" y="590" width="340" height="52" rx="8" fill="#dcfce7"/>
+  <text x="736" y="612" font-size="15" font-weight="700" fill="#166534">Không</text>
+  <text x="736" y="630" font-size="13" fill="#14532d">tự kiểm soát hoàn toàn</text>
+
+  <!-- Hàng 9: Tối thiểu hóa dữ liệu -->
+  <text x="40" y="677" font-size="16" font-weight="600" fill="#111827">Tối thiểu hóa dữ liệu</text>
+  <rect x="360" y="650" width="340" height="52" rx="8" fill="#fee2e2"/>
+  <text x="376" y="672" font-size="15" font-weight="700" fill="#991b1b">Kém</text>
+  <text x="376" y="690" font-size="13" fill="#7f1d1d">gửi nguyên ảnh giấy tờ</text>
+  <rect x="720" y="650" width="340" height="52" rx="8" fill="#dcfce7"/>
+  <text x="736" y="672" font-size="15" font-weight="700" fill="#166534">Tốt</text>
+  <text x="736" y="690" font-size="13" fill="#14532d">chỉ trích xuất các trường cần thiết</text>
+
+  <!-- Kết luận -->
+  <rect x="40" y="732" width="520" height="92" rx="12" fill="#ecfdf5" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="62" y="762" font-size="17" font-weight="700" fill="#166534">Ưu tiên an toàn pháp lý</text>
+  <text x="62" y="788" font-size="14" fill="#14532d">→ Chọn B làm mặc định</text>
+  <text x="62" y="808" font-size="14" fill="#14532d">chỉ trích xuất các trường cần thiết</text>
+
+  <rect x="580" y="732" width="480" height="92" rx="12" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+  <text x="602" y="762" font-size="17" font-weight="700" fill="#3730a3">Ưu tiên chính xác và nhanh</text>
+  <text x="602" y="788" font-size="14" fill="#312e81">→ Chọn A, chỉ bật sau khi có đồng ý</text>
+  <text x="602" y="808" font-size="14" fill="#312e81">và đánh giá tác động đã hoàn tất</text>
+
+  <rect x="40" y="840" width="1020" height="42" rx="10" fill="#f3f4f6"/>
+  <text x="58" y="866" font-size="15" fill="#111827"><tspan font-weight="700">Kết hợp (đề xuất):</tspan> chạy B trước; chỉ gửi ảnh lên A khi B không đọc được và nhân viên đã đồng ý.</text>
+
+  <text x="40" y="910" font-size="12" fill="#6b7280">Không phải tư vấn pháp lý. Cần xác nhận Luật 91/2025/QH15 và NĐ 356/2025/NĐ-CP trước khi triển khai.</text>
+</svg>

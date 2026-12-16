@@ -4,9 +4,10 @@
 
 | Thông tin | Nội dung |
 |---|---|
-| Phiên bản tài liệu | 1.0 |
+| Phiên bản tài liệu | 1.1 |
 | Phiên bản ứng dụng | Front-End 2.0.0 |
 | Ngày lập | 23/11/2026 |
+| Ngày cập nhật | 12/12/2026 |
 | Trạng thái | Đang triển khai / tài liệu hóa hệ thống hiện hành |
 | Kiến trúc | React 19 + Vite + PHP thuần + MySQL |
 | Tài liệu tham chiếu | README.md, HUONG_DAN_KET_NOI_API.md, TAI_KHOAN_DANG_NHAP.md, Front-End/DESIGN.md |
@@ -40,6 +41,11 @@ Phạm vi hiện hành gồm:
 - Chấm công theo ngày và xem lịch tháng.
 - Quản lý đơn nghỉ phép.
 - Cập nhật ảnh đại diện.
+- Chấm công khuôn mặt tại văn phòng; chấm công bằng OTP qua email cho ngày làm từ xa hoặc công tác.
+- Làm thêm giờ theo phiếu được HR duyệt, làm từ xa, công tác và báo cáo công việc hằng tuần.
+- Trợ lý Poly AI: hỏi đáp cá nhân và chính sách, soạn nháp đơn nghỉ phép.
+- Hồ sơ hợp đồng: tải file .docx, kiểm tra pháp lý, đọc CCCD bằng OCR cục bộ, tạo nháp từ ứng viên, duyệt để cấp tài khoản.
+- Ứng tuyển: theo dõi ứng viên, AI gợi ý chấm CV theo mô tả công việc, nhận hồ sơ từ hộp thư, thư mời phỏng vấn, chính sách lưu trữ dữ liệu ứng tuyển.
 - Giao diện sáng/tối, responsive và kiểm thử tự động.
 
 ### 1.3 Mục tiêu
@@ -126,6 +132,9 @@ Controllers -> Services / Models -> MySQL (PDO)
   - XlsxAttendanceReader.
   - XlsxExportWriter.
   - PayslipRenderer.
+  - OvertimePolicy, WorkLocationPolicy, AttendancePunchPolicy, OtpAttendanceController (chấm công).
+  - ContractIntake, ContractValidator, CccdOcrService (hồ sơ hợp đồng).
+  - CandidateStatus, CvIntake, CvScreener, PiiRedactor, EmailIntake, RetentionPolicy (ứng tuyển).
 
 #### 2.2.3 Cơ sở dữ liệu
 
@@ -373,7 +382,7 @@ ACCOUNTANT xem danh sách nhân viên cùng dữ liệu công/OT của một k�
 
 ### FR-07.2
 
-Ngày công được hệ thống tổng hợp từ các bản ghi chấm công theo ngày có trạng thái `PRESENT`, `LATE` hoặc `REMOTE` và đã hoàn thành đủ giờ vào và giờ ra (công tác tính đủ ngày công theo quy định 8 giờ). Nhắc chấm công tự động (`database/attendance_reminder.php`, chạy vào ngày làm việc): lúc 08:15 nhắc chấm vào cho nhân viên chưa có giờ vào và không nghỉ phép/công tác; lúc 17:15 nhắc chấm ra cho nhân viên đã chấm vào nhưng chưa chấm ra. Thông báo vào mục Thông báo, mỗi loại nhắc chỉ một lần mỗi ngày. Đi muộn (`LATE`, chấm vào từ 08:31 đến 09:30) bị trừ lương theo phút: từ 1 đến 30 phút trừ 0,5 giờ lương; từ 31 đến 60 phút trừ 1 giờ lương (lương giờ = lương chính chia số ngày công chuẩn, rồi chia 8). Ngày vẫn được tính 1 công; khoản trừ hiển thị riêng trong phiếu lương. ACCOUNTANT không nhập giờ OT thủ công, kể cả trên lưới hoặc qua file Excel. Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt (FR-07.10); ngày công không thể chỉnh sửa thủ công.
+Ngày công được hệ thống tổng hợp từ các bản ghi chấm công theo ngày có trạng thái `PRESENT`, `LATE` hoặc `REMOTE` và đã hoàn thành đủ giờ vào và giờ ra (công tác tính đủ ngày công theo quy định 8 giờ). Nhắc chấm công tự động (`database/attendance_reminder.php`, chạy vào ngày làm việc): lúc 08:15 nhắc chấm vào cho nhân viên chưa có giờ vào và không nghỉ phép/công tác; lúc 17:15 nhắc chấm ra cho nhân viên đã chấm vào nhưng chưa chấm ra. Thông báo vào mục Thông báo, mỗi loại nhắc chỉ một lần mỗi ngày. Đi muộn (`LATE`, chấm vào từ 08:31 đến 09:30) được ghi nhận trong chấm công và vẫn tính 1 công, **không bị trừ lương** (BLLĐ 2019 Điều 127 khoản 2: không cắt lương thay cho xử lý kỷ luật). Hệ thống không còn tính khoản trừ đi muộn theo phút. ACCOUNTANT không nhập giờ OT thủ công, kể cả trên lưới hoặc qua file Excel. Giờ OT chỉ đến từ phiếu làm thêm đã được HR duyệt (FR-07.10); ngày công không thể chỉnh sửa thủ công.
 
 ### FR-07.3
 
@@ -456,9 +465,19 @@ Hệ thống tính lương theo công thức tỷ lệ ngày công:
 Lương theo công = Lương cơ bản / Số ngày công chuẩn × Số ngày công thực tế
 OT = Số giờ OT × (Lương cơ bản / (Số ngày chuẩn × 8)) × Hệ số OT
 Gross = Lương theo công + Phụ cấp + OT
-BHXH = Lương đóng bảo hiểm × 10.5%
+BHXH = Lương đóng bảo hiểm × 10.5%   (xem FR-09.1a về kỳ nghỉ không lương từ 14 ngày)
 Net = Gross - BHXH - Thuế TNCN
 ```
+
+### FR-09.1a Không đóng BHXH khi nghỉ không lương từ 14 ngày
+
+Theo Luật BHXH 2024 (khoản 5 Điều 33, hiệu lực từ 01/07/2025), người không được hưởng lương từ 14 ngày làm việc trở lên trong tháng thì không đóng BHXH tháng đó, và người sử dụng lao động cũng không đóng. Hệ thống (`PayrollEngine`, hằng `PayrollConfig::BHXH_UNPAID_DAYS_THRESHOLD = 14`) tính:
+
+- Số ngày không lương = công chuẩn đến mốc tính − ngày công thực tế (kể cả ngày lễ đã trả) − ngày ốm được BHXH trợ cấp.
+- Chỉ đếm các ngày đã qua. Kỳ đang mở chưa hết tháng không tính ngày chưa tới (`elapsed_standard_days`, lấy từ `PayrollInputs`).
+- Nếu số ngày không lương ≥ 14 thì BHXH, BHYT, BHTN của người lao động và phần công ty đóng đều bằng 0. Ghi chú trong phiếu lương nêu lý do.
+
+Hệ thống chưa có tùy chọn để hai bên thỏa thuận tiếp tục đóng BHXH trong tháng nghỉ không lương. Mức đóng trong trường hợp đó chưa được quy định trong hệ thống. Quy định này dựa trên tóm tắt các nguồn báo chí và cần đối chiếu với văn bản luật gốc trước khi áp dụng chính thức.
 
 ### FR-09.2
 
@@ -680,11 +699,14 @@ Mỗi bản ghi chấm công gồm:
 
 Trạng thái chấm công gồm:
 
-- `PRESENT`.
-- `LATE`.
-- `REMOTE`.
-- `LEAVE`.
-- `ABSENT`.
+- `PRESENT`: đi làm tại văn phòng.
+- `LATE`: đi làm tại văn phòng nhưng vào sau 08:30. Vẫn tính công, không bị trừ lương.
+- `REMOTE`: làm việc từ xa theo phiếu làm từ xa đã được HR duyệt (FR-07.13). Được tính công khi có giờ vào và giờ ra.
+- `BUSINESS_TRIP`: công tác theo phiếu đã được HR duyệt. Tính đủ ngày công, không cần giờ vào/ra.
+- `LEAVE`: nghỉ phép theo đơn đã được HR duyệt (FR-15.19). Không có giờ vào/ra. Đây không phải trạng thái làm việc từ xa.
+- `ABSENT`: nghỉ không phép hoặc chấm công muộn quá hạn. Không có giờ vào/ra, không tính công.
+
+Lưu ý phân biệt: `REMOTE` là trạng thái ngày. Cột `attendance_punches.method = REMOTE` chỉ ghi phương thức chấm ra bằng OTP cho ngày làm từ xa, không quyết định ngày đó là làm từ xa.
 
 ### FR-14.5
 
@@ -756,8 +778,6 @@ Mọi loại đơn nghỉ, bao gồm nghỉ ốm, không được bắt đầu t
 
 ### FR-15.10
 
-### FR-15.10
-
 Khoảng thời gian đã có đơn `PENDING` hoặc `APPROVED` không được tạo đơn trùng.
 
 ### FR-15.12
@@ -791,6 +811,12 @@ Duyệt/từ chối đơn được thực hiện trong transaction và chỉ áp
 ### FR-15.19
 
 Khi đơn được duyệt, hệ thống ghi trạng thái `LEAVE` vào các ngày làm việc tương ứng trong `attendance_records`.
+
+### FR-15.20 Tự từ chối đơn quá hạn
+
+- Đơn còn `PENDING` mà ngày kết thúc đã qua (trước hôm nay) được hệ thống tự chuyển sang `REJECTED`.
+- Lý do ghi vào đơn: "Tự động từ chối: đơn đã quá hạn duyệt (kết thúc ngày dd/mm/yyyy). Nếu vẫn cần nghỉ, hãy tạo đơn mới." Nhân viên nhận thông báo.
+- Do `database/leave_auto_reject.php` thực hiện hằng ngày (`--dry` chỉ liệt kê). Chỉ tác động đơn `PENDING`, nên chạy lại nhiều lần vẫn an toàn.
 
 ---
 
@@ -896,7 +922,7 @@ HR thay đổi các điều khoản không phải lương qua phụ lục (`cont
 
 HR gia hạn hợp đồng xác định thời hạn đang hiệu lực (`contracts/renew`) với số hợp đồng mới và lý do 10–500 ký tự. Hợp đồng mới bắt đầu ngay sau ngày hết hạn cũ (không trước hôm nay), sao chép điều khoản lương và công việc; hợp đồng cũ chuyển trạng thái `ENDED`. Theo Điều 20 BLLĐ 2019: nếu đã có hai hợp đồng xác định thời hạn, lần gia hạn tiếp theo bắt buộc thành không xác định thời hạn. Mỗi lần gia hạn ghi phụ lục (lý do) và thông báo cho nhân viên.
 
-### FR-01.7 Chặn tài khoản đã thôi việc
+### FR-01.8 Chặn tài khoản đã thôi việc
 
 Tài khoản có trạng thái "Đã thôi việc" không đăng nhập được (HTTP 403). Phiên còn mở của người đó không dùng được bất kỳ API nào, kể cả `me`, chỉ còn đăng xuất.
 
@@ -1033,6 +1059,92 @@ Bản demo có sẵn hai dòng `127.0.0.1/32` và `::1/128` để mô phỏng b�
 
 ---
 
+## FR-22: Tuyển dụng và hồ sơ ứng viên
+
+Module ứng tuyển được xây lại từ migration 032. Migration 010 đã gỡ module tuyển dụng cũ (trang ứng tuyển công khai và bảng `job_applications`); module mới không mở trang công khai cho ứng viên.
+
+### FR-22.1 Vị trí tuyển dụng
+
+- Vị trí đang tuyển lưu trong `job_postings`, gồm yêu cầu bắt buộc (`must_have`) và yêu cầu nên có (`nice_to_have`), dạng danh sách.
+- Hệ thống đọc danh sách vị trí đang tuyển qua `job-postings`.
+- Dữ liệu JD mẫu trong migration 033 chỉ để thử nghiệm và phải thay bằng JD thật.
+
+### FR-22.2 Vòng đời ứng viên
+
+Trạng thái đi theo thứ tự: `INTERVIEWING` → `PASSED` → `OFFER_SENT` → `CONTRACT_DRAFTED` → `SIGNED` → `HIRED`. `REJECTED` (Không tiếp nhận) đứng riêng.
+
+- HR chuyển tay: `INTERVIEWING` → `PASSED` → `OFFER_SENT`; từ `INTERVIEWING`, `PASSED`, `OFFER_SENT` có thể chuyển sang `REJECTED`. Không chuyển ngược trạng thái.
+- Hệ thống tự chuyển: `CONTRACT_DRAFTED` khi tạo hợp đồng nháp, `SIGNED` khi tải bản scan, `HIRED` khi duyệt tạo tài khoản (FR-23.4).
+- Chỉ tạo được hợp đồng nháp khi ứng viên ở `PASSED` hoặc `OFFER_SENT`.
+- Chỉ sửa thông tin ứng viên khi chưa có hợp đồng nháp.
+- Khi chuyển sang `REJECTED`, hệ thống ghi `closed_at` để tính hạn lưu trữ (FR-22.6).
+
+### FR-22.3 Nhận CV và chấm bằng AI
+
+- CV hỗ trợ PDF có lớp chữ và DOCX. Ảnh scan không có lớp chữ không đọc được. PDF đọc bằng `pdftotext`.
+- Trước khi gửi cho AI, hệ thống che thông tin nhạy cảm (`PiiRedactor`). AI chỉ chấm kỹ năng, học vấn và kinh nghiệm. Thông tin liên hệ được trích riêng để HR liên lạc.
+- AI chỉ gợi ý. Kết quả `MATCH`, `PARTIAL` hoặc `NO_MATCH` do máy chủ tính lại:
+  - `MATCH`: đạt đủ mọi yêu cầu bắt buộc và điểm từ 70 trở lên.
+  - Thiếu bất kỳ yêu cầu bắt buộc nào thì không thể là `MATCH`, dù điểm AI cao.
+  - `NO_MATCH`: không đáp ứng yêu cầu bắt buộc nào.
+- Nếu AI lỗi, ứng viên vẫn được tạo để HR chấm tay.
+- Hệ thống chỉ lưu bản CV đã che dạng DOCX (`CvRedactedDocx`). File gốc chỉ tồn tại tạm trong quá trình xử lý.
+- HR đọc kết quả và tự quyết định mời phỏng vấn.
+
+### FR-22.4 Thư mời và thư thông báo
+
+- HR gửi thư mời phỏng vấn (thời gian, địa điểm) tới email ứng viên qua `candidates/invite`. Mỗi lần gửi là một lần HR bấm xác nhận. Hệ thống lưu `invited_at` và `invite_note`.
+- Thư thông báo cho ứng viên gửi từ hộp thư tuyển dụng (`CandidateMailer`), chỉ khi HR bấm gửi.
+
+### FR-22.5 Nhận hồ sơ qua email
+
+- `database/email_intake.php` đọc hộp thư Gmail dùng chung qua IMAP, chỉ xử lý email chưa xem, chạy định kỳ (ví dụ mỗi 15 phút).
+- Chống xử lý trùng theo `Message-ID`. Lấy CV đính kèm đầu tiên (PDF hoặc DOCX). Không có CV thì ghi `NO_CV`.
+- Khớp tiêu đề email với vị trí đang tuyển:
+  - Khớp: AI chấm trên bản đã che và tạo ứng viên nguồn `EMAIL`.
+  - Không khớp: ghi `UNMATCHED` và giữ CV đã che tối đa 30 ngày để HR gán vị trí (`inbound-emails/assign`).
+- Email gốc và nội dung thư không được lưu. Nhật ký chỉ ghi người gửi, tiêu đề và kết quả.
+
+### FR-22.6 Lưu trữ dữ liệu ứng tuyển
+
+- Nhật ký email và CV đang chờ gán vị trí bị xoá sau 30 ngày.
+- Ứng viên `REJECTED`: sau 6 tháng kể từ `closed_at`, xoá CV, họ tên, liên hệ và điểm AI. Dòng ứng viên được giữ, không còn thông tin cá nhân, để thống kê tuyển dụng.
+- Ứng viên đang trong quy trình hoặc đã nhận việc không bị xoá bởi chính sách này.
+- Chạy `database/retention_purge.php` (có `--dry` để chỉ đếm).
+
+---
+
+## FR-23: Hồ sơ hợp đồng tải lên và tạo từ ứng viên
+
+### FR-23.1 Tải hợp đồng
+
+- Hợp đồng mềm phải là file `.docx` tối đa 5 MB, lập từ mẫu tải về tại `contracts/template`.
+- Bản scan đã ký (PDF, JPG hoặc PNG) tối đa 10 MB.
+- Hệ thống đọc file `.docx` (`ContractReader`) và kiểm tra pháp lý (`ContractValidator`) trước khi lưu. Vi phạm trả HTTP 422 kèm danh sách nội dung cần sửa.
+- File trùng nội dung (so khớp SHA-256) trả HTTP 409.
+
+### FR-23.2 Đọc CCCD bằng OCR cục bộ
+
+- `contracts/documents/cccd-check` đọc ảnh CCCD bằng Tesseract chạy trên máy chủ. Ảnh không gửi ra dịch vụ bên ngoài.
+- Nhận mặt trước (`cccd`) và/hoặc mặt sau (`cccd_back`), cần ít nhất một mặt. Mặt trước cho số CCCD, họ tên, ngày sinh, giới tính, địa chỉ. Mặt sau cho ngày cấp, nơi cấp và dải MRZ; MRZ có chữ số kiểm dùng để xác nhận số CCCD, ngày sinh, giới tính và chữ cái của họ tên.
+- Họ tên được khôi phục dấu theo từ điển âm tiết họ tên tiếng Việt. Địa chỉ được lọc chữ rác OCR; nếu phải bỏ chữ thì trường được đánh dấu để HR xem lại.
+- Kết quả chỉ là gợi ý. Trường có độ tin cậy dưới 70 được đánh dấu để HR xem lại. HR đối chiếu với giấy tờ gốc trước khi lưu; hệ thống không tự ghi vào hồ sơ.
+
+### FR-23.3 Hồ sơ tạo từ ứng viên
+
+- Từ ứng viên ở `PASSED` hoặc `OFFER_SENT`, HR tạo nháp hợp đồng (`contracts/documents/draft`) từ thông tin ứng viên, kết quả OCR CCCD và phần nhân sự bổ sung. Hồ sơ có `source = GENERATED`.
+- Nháp sửa được (`contracts/documents/draft-update`) cho đến khi có bản scan.
+- HR in, ký, tải bản scan lên (`contracts/documents/scan`), rồi duyệt.
+- Hồ sơ `GENERATED` được xử lý như hồ sơ tải lên ở FR-23.4.
+
+### FR-23.4 Duyệt và cấp tài khoản
+
+- Tài khoản nhân viên chỉ được tạo khi HR duyệt một hồ sơ hợp lệ, đủ thông tin và có bản scan đối chiếu (`contracts/documents/approve`).
+- Tài khoản mới nhận mật khẩu ban đầu `123456` và bị buộc đổi ở lần đăng nhập đầu (FR-18.1). Ứng viên chuyển sang `HIRED`.
+- Từ chối hồ sơ (`contracts/documents/reject`) cần ghi chú.
+
+---
+
 ## 4. API yêu cầu
 
 ### 4.1 Chuẩn API
@@ -1106,6 +1218,35 @@ Bản demo có sẵn hai dòng `127.0.0.1/32` và `::1/128` để mô phỏng b�
 | Lương | `payroll/overtime-check` | GET (đối chiếu) / POST (áp dụng, kỳ DRAFT) | ACCOUNTANT |
 | Lương | `payroll/payslip` | GET | Đăng nhập (phiếu lương của chính mình) |
 | Lương | `payroll/payslip/download` | GET | Đăng nhập (phiếu lương của chính mình) |
+| Lương | `payroll/pay` | POST | ACCOUNTANT |
+| Lương | `payroll/export` | GET | ACCOUNTANT |
+| Lương | `employee/payroll-estimate` | GET | Đăng nhập (dữ liệu của chính mình) |
+| Hợp đồng | `contracts/renew` | POST | HR |
+| Hợp đồng | `contracts/template` | GET | HR |
+| Hồ sơ hợp đồng | `contracts/documents`, `contracts/documents/show`, `contracts/documents/file` | GET | HR |
+| Hồ sơ hợp đồng | `contracts/documents/upload`, `scan`, `cccd-check`, `draft`, `draft-update` | POST | HR |
+| Hồ sơ hợp đồng | `contracts/documents/approve`, `contracts/documents/reject` | POST | HR |
+| Nhân viên | `employees/history` | GET | HR |
+| Ứng tuyển | `candidates` | GET | HR |
+| Ứng tuyển | `candidates/create`, `candidates/update`, `candidates/status`, `candidates/invite`, `candidates/cv` | POST | HR |
+| Ứng tuyển | `job-postings` | GET | HR |
+| Ứng tuyển | `inbound-emails` | GET | HR |
+| Ứng tuyển | `inbound-emails/assign` | POST | HR |
+| Làm thêm | `employee/overtime-requests`, `employee/overtime-requests/cancel` | GET/POST | Đăng nhập (phiếu của chính mình) |
+| Làm thêm | `overtime/requests`, `overtime/review`, `overtime/totals`, `overtime/late` | GET/POST | HR |
+| Làm từ xa/công tác | `employee/work-location`, `employee/work-location/cancel` | GET/POST | Đăng nhập (phiếu của chính mình) |
+| Làm từ xa/công tác | `work-location/requests`, `work-location/review` | GET/POST | HR |
+| Báo cáo tuần | `employee/work-reports` | GET/POST | Đăng nhập |
+| Báo cáo tuần | `work-reports/missing` | GET | HR |
+| Chấm công | `attendance/face/status`, `attendance/face/enroll`, `attendance/punch` | GET/POST | Đăng nhập |
+| Chấm công | `attendance/face/reset` | POST | HR |
+| Chấm công | `attendance/otp/request`, `attendance/otp/verify`, `attendance/remote/checkout` | POST | Đăng nhập |
+| Văn phòng | `office/networks` | GET | Xem FR-19.1 |
+| Thông báo | `employee/notifications` | GET/POST | Đăng nhập |
+| Hướng dẫn | `tutorial/complete`, `tutorial/reset` | POST | Đăng nhập |
+| Trợ lý | `chat/new`, `chat/conversations`, `chat/messages`, `chat/ask`, `chat/delete`, `chat/feedback` | GET/POST | Đăng nhập (đoạn chat của chính mình) |
+| Trợ lý | `chat/feedback-report` | GET | HR |
+| Danh mục | `meta` | GET | Không |
 
 ---
 
@@ -1233,6 +1374,26 @@ Mỗi nhân viên chỉ có một bản ghi một ngày.
 - `contracts.status`: `ACTIVE` hoặc `TERMINATED`; kèm `termination_date`, `termination_reason`, `terminated_by`.
 - `contract_addenda`: `contract_id`, `field`, `old_value`, `new_value`, `effective_date`, `reason`, `created_by`, `created_at`.
 - `users.must_change_password` (migration 018) bật khi tài khoản được tạo từ hợp đồng.
+
+## 5.11 Bảng ứng tuyển (migration 032–036)
+
+- `job_postings`: vị trí tuyển, phòng ban, yêu cầu bắt buộc và nên có (dạng JSON).
+- `candidates`: họ tên, liên hệ, vị trí, `status`, `source` (`MANUAL` hoặc `EMAIL`), `email_message_id`, CV đã che (`cv_filename`, `cv_path`), kết quả AI (`screening_score`, `screening_verdict`, `screening_result`, `screened_at`), `closed_at`, `cv_purged_at`, `invited_at`, `invite_note`.
+- `inbound_emails`: nhật ký email đã xử lý (`message_id`, người gửi, tiêu đề, kết quả, `processed_at`) và CV đang chờ gán vị trí. Không lưu nội dung thư.
+
+## 5.12 Bảng hồ sơ hợp đồng (migration 031)
+
+- `contract_documents`: số hợp đồng, `source` (`HR` hoặc `GENERATED`), file `.docx` và mã băm SHA-256, bản scan, dữ liệu trích xuất, kết quả kiểm tra pháp lý, người tải lên và trạng thái duyệt.
+
+## 5.13 Bảng chấm công, làm thêm, trợ lý (migration 020–028)
+
+- `attendance_ot_corrections`: lịch sử sửa OT được áp dụng (FR-07.10).
+- `overtime_requests`: phiếu làm thêm, kể cả phiếu ngoại lệ quá hạn.
+- `work_location_requests`: phiếu làm từ xa và công tác.
+- `weekly_work_reports`: báo cáo công việc hằng tuần.
+- `office_networks`, `face_templates`, `attendance_punches`: mạng văn phòng, đặc trưng khuôn mặt và nhật ký chấm công.
+- `attendance_otps`: mã OTP đã băm, chỉ dùng để chấm vào.
+- `chat_conversations`, `chat_messages`: lịch sử Poly AI theo người dùng.
 
 ## 5.8 Quan hệ chính
 
@@ -1448,6 +1609,10 @@ Tạo `Back-End/configs/env.php` từ `env.example.php`:
 - `DB_PASSWORD`.
 - `FRONTEND_ORIGIN`.
 - `PATH_*`.
+- `OTP_DRIVER`, `SMTP_*`, `MAIL_FROM`, `MAIL_FROM_NAME`: gửi mã OTP chấm công (FR-20.2).
+- `IMAP_HOST`, `IMAP_PORT`, `IMAP_USER`, `IMAP_PASS`: hộp thư ứng tuyển. `IMAP_PASS` là mật khẩu ứng dụng của Gmail, không phải mật khẩu đăng nhập (FR-22.5).
+- `GEMINI_API_KEY`: AI chấm CV (FR-22.3) và trợ lý chính sách (FR-21). Thiếu khoá thì AI lỗi; ứng viên vẫn được tạo để HR chấm tay.
+- Biến môi trường tuỳ chọn cho công cụ ngoài: `TESSERACT_BIN` (OCR CCCD, FR-23.2) và `PDFTOTEXT_BIN` (đọc CV PDF, FR-22.3).
 
 Không commit `env.php`.
 
@@ -1483,6 +1648,12 @@ Các migration hiện có:
 - `024_work_location_requests.sql`, `025_weekly_work_reports.sql`.
 - `026_face_attendance.sql`: bảng `office_networks`, `face_templates`, `attendance_punches`.
 - `027_attendance_otp.sql`: bảng `attendance_otps`, cột `attendance_punches.method`.
+- `028_chat_history.sql`: `chat_conversations`, `chat_messages`.
+- `029_termination_minutes.sql`: biên bản chấm dứt hợp đồng có chữ ký của cả hai bên.
+- `030_not_null_and_check_constraints.sql`: ràng buộc NOT NULL và CHECK.
+- `031_contract_generated_source.sql`: hồ sơ hợp đồng có nguồn `GENERATED`.
+- `032_candidates.sql` đến `036_candidate_invite.sql`: ứng viên, CV và chấm AI, nhận email và lưu trữ, thư mời phỏng vấn.
+- `010_remove_recruitment.sql` đã gỡ module tuyển dụng cũ trước đó; migration 032 trở đi là module mới.
 
 ### 8.4 Khởi tạo tài khoản mẫu
 
@@ -1504,6 +1675,22 @@ npm run dev
 ```
 
 Mặc định Front-End tại `http://127.0.0.1:5173`; Back-End tại `http://localhost:8000`.
+
+### 8.6 Tác vụ định kỳ
+
+Các script chạy bằng bộ lập lịch của hệ điều hành (Task Scheduler trên Windows, cron trên macOS/Linux):
+
+| Script | Tần suất | Việc làm |
+|---|---|---|
+| `database/attendance_reminder.php` | Ngày làm việc, 08:15 và 17:15 | Nhắc chấm vào và chấm ra (FR-07.2) |
+| `database/overtime_deadline_reminder.php` | Hằng ngày | Nhắc hạn tạo phiếu làm thêm còn 1 ngày (FR-07.12) |
+| `database/weekly_report_reminder.php` | Theo lịch tuần | Nhắc báo cáo công việc hằng tuần (FR-07.13) |
+| `database/leave_auto_reject.php` | Hằng ngày, sáng sớm | Tự từ chối đơn nghỉ quá hạn (FR-15.20) |
+| `database/email_intake.php` | Khoảng 15 phút | Đọc hộp thư ứng tuyển (FR-22.5) |
+| `database/retention_purge.php` | Định kỳ | Xoá dữ liệu ứng tuyển hết hạn (FR-22.6) |
+| `database/build_policy_index.php` | Khi tài liệu chính sách thay đổi | Xây lại chỉ mục Poly AI; `--check` kiểm tra mà không gọi API (FR-21) |
+
+Công cụ tạo dữ liệu mẫu, chỉ dùng cho demo, không chạy trên dữ liệu thật: `database/backfill_sample_attendance.php`, `database/fill_today_checkouts.php`.
 
 ---
 
@@ -1533,8 +1720,14 @@ Phạm vi:
 - OT miễn thuế.
 - Quy tắc kỳ lương.
 - Quy tắc điều chỉnh hợp đồng.
+- Nghỉ không lương và ngưỡng 14 ngày không đóng BHXH.
+- Đi muộn không bị trừ lương.
+- Tự từ chối đơn nghỉ quá hạn.
+- Làm từ xa và công tác (`WorkLocationPolicy`).
+- Đọc CCCD bằng OCR (`CccdOcrService`).
+- Chưa có kiểm thử tự động trong `test-backend.php` cho chuyển trạng thái ứng viên, chấm CV, nhận email, lưu trữ, OTP chấm công, hồ sơ hợp đồng và chat. Các phần này cần bổ sung kiểm thử trước khi triển khai thật.
 
-Kết quả cổng bộ gần nhất: 113/113 kiểm thử Back-End đạt.
+Kết quả cổng bộ gần nhất: 313/313 kiểm thử Back-End đạt.
 
 ### 9.2 Kiểm thử Front-End
 
@@ -1558,6 +1751,8 @@ Kiểm thử UI bao gồm:
 - Điều hướng cổng nhân viên.
 - Giao diện nghỉ phép.
 
+Kết quả gần nhất: 110/110 kiểm thử Front-End đạt trong 12 tệp kiểm thử.
+
 ### 9.3 Tiêu chí chấp nhận tổng thể
 
 - HR, ACCOUNTANT và EMPLOYEE đăng nhập đúng quyền.
@@ -1572,8 +1767,8 @@ Kiểm thử UI bao gồm:
 - Phiếu lương không lộ cho nhân viên ở kỳ chưa công bố.
 - Tài khoản ngân hàng đủ mới xuất chuyển khoản.
 - Build Front-End thành công.
-- Back-End kiểm thử 113/113 đạt.
-- Front-End kiểm thử 36/36 đạt và build thành công.
+- Back-End kiểm thử 313/313 đạt.
+- Front-End kiểm thử 110/110 đạt và build thành công.
 
 ---
 
@@ -1596,10 +1791,14 @@ Kiểm thử UI bao gồm:
 - Chưa hỗ trợ reset mật khẩu qua email.
 - Chưa hỗ trợ audit log chung cho mọi thao tác.
 - Chưa lưu lịch sử thanh toán bên ngoài trạng thái kỳ lương.
+- Chấm công khuôn mặt chưa có kiểm tra người thật (liveness); xem FR-19.4.
+- Chấm CV bằng AI cần khoá `GEMINI_API_KEY`; OCR CCCD cần cài Tesseract; đọc CV PDF cần `pdftotext`.
+- Nhận hồ sơ qua email cần extension IMAP của PHP và mật khẩu ứng dụng Gmail.
+- Chưa có tài khoản ứng viên để tự theo dõi hồ sơ; ứng viên chỉ nhận thư từ HR.
+- Chưa có kiểm tra vai trò người duyệt riêng cho hồ sơ của HR khi chỉ còn một HR (xem FR-07.13).
 
 ### 10.2 Ngoài phạm vi tài liệu hiện hành
 
-- Tuyển dụng.
 - Đánh giá hiệu suất.
 - Lương theo sản phẩm.
 - Quản lý tài sản.
@@ -1628,6 +1827,11 @@ Kiểm thử UI bao gồm:
 | FR-16 | ProfileController, migration 004 | App.test.jsx |
 | FR-17 | App.jsx, Tailwind, Recharts, DESIGN.md | App.test.jsx |
 | FR-19 | FaceAttendanceController, AttendancePunchPolicy, FaceAttendanceModel, pages/employee/face-attendance.jsx, pages/admin/office-networks.jsx, lib/faceAttendance.js | test-backend.php, lib/faceAttendance.test.js; kiểm thử tích hợp thủ công trên qlns_test (18 ca) |
+| FR-15.20 | LeavePolicy::isOverdue, autoRejectNote, database/leave_auto_reject.php | test-backend.php |
+| FR-20 | OtpAttendanceController, OtpAttendanceModel, AttendancePunchPolicy | Chưa có kiểm thử tự động; kiểm thử thủ công với Mailpit |
+| FR-21 | ChatController, GeminiClient, PolicyFacts, build_policy_index.php | test-backend.php (PolicyFacts, câu hỏi chuẩn); phần chat kiểm thử thủ công |
+| FR-22 | CandidateController, CandidateStatus, CvIntake, CvScreener, PiiRedactor, EmailIntake, RetentionPolicy, CandidateMailer | Chưa có kiểm thử tự động; cần bổ sung vào test-backend.php |
+| FR-23 | ContractDocumentController, ContractIntake, ContractValidator, CccdOcrService | test-backend.php (CccdOcrService); phần hồ sơ hợp đồng chưa có kiểm thử tự động |
 
 ---
 

@@ -108,6 +108,18 @@ match ($action) {
     'contracts/documents/file'      => (new ContractDocumentController)->file(),
     'contracts/documents/approve'   => (new ContractDocumentController)->approve(),
     'contracts/documents/reject'    => (new ContractDocumentController)->reject(),
+    'contracts/documents/cccd-check' => (new ContractDocumentController)->cccdCheck(),
+    'contracts/documents/draft'      => (new ContractDocumentController)->draft(),
+    'contracts/documents/draft-update' => (new ContractDocumentController)->draftUpdate(),
+    'candidates'                    => (new CandidateController)->index(),
+    'candidates/create'             => (new CandidateController)->create(),
+    'candidates/update'             => (new CandidateController)->update(),
+    'candidates/status'             => (new CandidateController)->setStatus(),
+    'candidates/invite'             => (new CandidateController)->invite(),
+    'candidates/cv'                 => (new CandidateController)->cv(),
+    'job-postings'                  => (new CandidateController)->jobPostings(),
+    'inbound-emails'                => (new CandidateController)->inboundList(),
+    'inbound-emails/assign'         => (new CandidateController)->inboundAssign(),
 
     // Nhân viên (EMPLOYEE)
     'employee/dashboard' => (new EmployeeController)->dashboard(),
@@ -133,6 +145,8 @@ match ($action) {
     'employees/show'     => (new EmployeeController)->show(),
     'employees/update'   => (new EmployeeController)->update(),
     'employees/history'  => (new EmployeeController)->history(),
+    'employees/probation'        => (new ProbationController)->index(),
+    'employees/probation/review' => (new ProbationController)->review(),
     'employees/delete'   => (new EmployeeController)->destroy(),
 
     // Bảng lương (ACCOUNTANT)

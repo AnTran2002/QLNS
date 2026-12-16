@@ -21,7 +21,14 @@ export function groupByDepartment(employees = [], statuses) {
 }
 
 const SCHEDULE_KEYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-const WORKED_ATTENDANCE_STATUSES = new Set(["PRESENT", "LATE", "REMOTE"]);
+const TIMED_ATTENDANCE_STATUSES = new Set(["PRESENT", "LATE", "REMOTE"]);
+
+/** Khớp AttendanceDayPolicy::countsAsWorked: đi làm cần cả giờ vào và giờ ra; công tác tính công không cần giờ. */
+function countsAsWorked(record) {
+  if (record?.status === "BUSINESS_TRIP") return true;
+  if (!TIMED_ATTENDANCE_STATUSES.has(record?.status)) return false;
+  return Boolean(record.check_in) && Boolean(record.check_out);
+}
 
 /** "08:30 - 17:30" → { end: 17*60+30 } (phút trong ngày); null nếu là ngày nghỉ */
 /** Ngày nghỉ lễ từ meta.holidays → { 'YYYY-MM-DD': tên }. */
@@ -45,7 +52,6 @@ export function monthToDateEarnings({ contract, schedule = {}, period, attendanc
   const month = now.getMonth();
   const monthYear = `${year}-${String(month + 1).padStart(2, "0")}`;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const minutesNow = now.getHours() * 60 + now.getMinutes();
   const today = `${monthYear}-${String(now.getDate()).padStart(2, "0")}`;
   const joined = joinedAt ? String(joinedAt).slice(0, 10) : null;
 
@@ -59,16 +65,11 @@ export function monthToDateEarnings({ contract, schedule = {}, period, attendanc
     workDaysInMonth += 1;
   }
 
-  const todayShift = parseShift(schedule[SCHEDULE_KEYS[now.getDay()]]);
   const workedDates = new Set();
   for (const record of attendanceRecords) {
-    if (!WORKED_ATTENDANCE_STATUSES.has(record?.status)) continue;
+    if (!countsAsWorked(record)) continue;
     const workDate = String(record.work_date ?? "").slice(0, 10);
     if (!workDate.startsWith(`${monthYear}-`) || workDate > today || (joined && workDate < joined)) continue;
-    if (workDate === today) {
-      const shiftComplete = todayShift ? minutesNow >= todayShift.end : Boolean(record.check_out);
-      if (!shiftComplete) continue;
-    }
     workedDates.add(workDate);
   }
   const workedDays = workedDates.size;

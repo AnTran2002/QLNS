@@ -50,6 +50,8 @@ final class PayrollConfig
     public const MIN_PROBATION_SALARY_RATE = 0.85;
     /** Thu hồi tiền đã chi sai: tối đa 30% thực nhận sau BH và thuế mỗi kỳ (theo nguồn tra cứu BLLĐ 2019 Điều 102, cần đối chiếu). */
     public const RECOVERY_MAX_RATE = 0.30;
+    /** Số ngày làm việc không được hưởng lương từ mức này trở lên trong tháng thì không đóng BHXH tháng đó (Luật BHXH 2024, khoản 5 Điều 33). */
+    public const BHXH_UNPAID_DAYS_THRESHOLD = 14;
     /** Trợ cấp ốm đau BHXH: 75% mức lương đóng BHXH theo ngày, do quỹ BHXH chi trả (Luật BHXH 2024). */
     public const SICK_BENEFIT_RATE = 0.75;
     /**
